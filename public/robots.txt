@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Sitemap: https://stocklabel.aiotfy.com/sitemap.xml
+# https://stocklabel.aiotfy.com/
+# https://stocklabel.aiotfy.com/csv-template/
+# https://stocklabel.aiotfy.com/po-receiving-variance-checklist/
+# https://stocklabel.aiotfy.com/thermal-and-avery-label-sizes/
+# https://stocklabel.aiotfy.com/pricing/
+# https://stocklabel.aiotfy.com/privacy/

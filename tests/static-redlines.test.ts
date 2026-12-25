@@ -1,0 +1,71 @@
+import { it, expect } from "vitest";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { base, routes } from "../src/lib/site";
+const design = "/home/box/team-exchange/matrix10/stocklabel/design/";
+const sha = (path: string) =>
+  createHash("sha256").update(readFileSync(path)).digest("hex");
+it("preserves designer files", () => {
+  for (const file of [
+    "logo-lockup-light.svg",
+    "logo-lockup-dark.svg",
+    "logo-mark.svg",
+    "favicon.svg",
+    "logo.svg",
+    "logo-dark.svg",
+    "og-stocklabel.png",
+  ]) {
+    const hash = sha("public/" + file);
+    if (existsSync(design)) expect(hash).toBe(sha(design + file));
+  }
+});
+it("has no workflows or API", () => {
+  for (const path of [".github", "src/app/api"])
+    expect(existsSync(path)).toBe(false);
+});
+for (const root of ["src", "public", ...(existsSync("out") ? ["out"] : [])]) {
+  it("checks copy and links in " + root, () => {
+    for (const file of readdirSync(root, {
+      recursive: true,
+      encoding: "utf8",
+    })) {
+      if (
+        !(
+          root === "out"
+            ? /\.(html|xml|txt|svg)$/
+            : /\.(tsx?|jsx?|css|html|xml|txt|svg|json)$/
+        ).test(file)
+      )
+        continue;
+      const content = readFileSync(root + "/" + file, "utf8");
+      expect(content, file).not.toMatch(
+        /[\u2013\u2014]|\.pages\.dev|\/\/(?:www\.)?aiotfy\.com\b|solo\.aiotfy\.com/i,
+      );
+      for (const m of content.matchAll(/https?:\/\/([\w.-]+\.aiotfy\.com)\b/g))
+        expect(m[1]).toMatch(
+          /^(stocklabel|localledger|tonefolio|w9ready|kitpick|memorialcard)\.aiotfy\.com$/,
+        );
+    }
+  });
+}
+for (const file of ["sitemap.xml", "robots.txt", "llms.txt"])
+  it(file + " lists all pages", () => {
+    const body = readFileSync("public/" + file, "utf8");
+    expect(base).toBe("https://stocklabel.aiotfy.com");
+    expect(Object.keys(routes)).toHaveLength(6);
+    for (const path of Object.keys(routes)) expect(body).toContain(base + path);
+  });
+if (existsSync("out"))
+  for (const path of Object.keys(routes))
+    it("exports metadata for " + path, () => {
+      const html = readFileSync("out" + path + "index.html", "utf8");
+      for (const part of [
+        'rel="canonical" href="' + base + path + '"',
+        'property="og:url" content="' + base + path + '"',
+        base + "/og-stocklabel.png",
+        "summary_large_image",
+        "mailto:stocklabel@aiotfy.com",
+        "/favicon.svg",
+      ])
+        expect(html.includes(part), part).toBe(true);
+    });

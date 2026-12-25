@@ -1,0 +1,36 @@
+{
+  "name": "stocklabel",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5",
+    "@fontsource-variable/jetbrains-mono": "5",
+    "@fontsource-variable/plus-jakarta-sans": "5",
+    "lucide-react": "^0.525.0",
+    "next": "^15.5.0",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  },
+  "devDependencies": {
+    "@types/node": "22",
+    "@types/react": "19",
+    "@types/react-dom": "19",
+    "autoprefixer": "10",
+    "postcss": "8.5.35",
+    "prettier": "3",
+    "tailwindcss": "3",
+    "typescript": "5",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "postcss": "8.5.35"
+  }
+}

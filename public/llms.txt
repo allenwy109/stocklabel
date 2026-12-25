@@ -1,0 +1,11 @@
+# StockLabel
+
+> Check purchase order variances and print Code 128B labels from received quantities in your browser.
+
+## Pages
+- [Receiving workbench](https://stocklabel.aiotfy.com/)
+- [CSV template](https://stocklabel.aiotfy.com/csv-template/)
+- [PO reconciliation checklist](https://stocklabel.aiotfy.com/po-receiving-variance-checklist/)
+- [Thermal and Avery calibration](https://stocklabel.aiotfy.com/thermal-and-avery-label-sizes/)
+- [Plans and limits](https://stocklabel.aiotfy.com/pricing/)
+- [Privacy](https://stocklabel.aiotfy.com/privacy/)

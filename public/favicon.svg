@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-labelledby="t">
+  <title id="t">StockLabel</title>
+  <rect x="1" y="1" width="30" height="30" rx="7.5" fill="#111827"/>
+  <rect x="1.45" y="1.45" width="29.1" height="29.1" rx="7.05" fill="none" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="0.9"/>
+  <path d="M21 1.7 H23.5 A6.8 6.8 0 0 1 30.3 8.5 V11" fill="none" stroke="#22D3EE" stroke-width="1.6" stroke-linecap="round"/>
+  <g transform="translate(-1.92 -1.92) scale(0.56)">
+    <rect x="18.5" y="19" width="3.6" height="17" rx="1.2" fill="#FFFFFF"/>
+  <rect x="24.5" y="19" width="2.2" height="17" rx="1.0" fill="#FFFFFF"/>
+  <rect x="29.1" y="19" width="4.2" height="17" rx="1.2" fill="#FFFFFF"/>
+  <rect x="35.7" y="19" width="2.2" height="17" rx="1.0" fill="#FFFFFF"/>
+  <rect x="40.3" y="19" width="5.2" height="17" rx="1.2" fill="#22D3EE"/>
+  <path d="M19 42 H33.5" fill="none" stroke="#FFFFFF" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M36.8 41.8 L39.5 44.5 L45.2 38.8" fill="none" stroke="#22D3EE" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
