@@ -22,11 +22,18 @@ export function computeLineVariance(item: PoItem, perSkuCap = 500) {
     capped: receivedQty > labelsQueued,
   };
 }
-export function batchLines(items: PoItem[], cap = 500) {
+export function batchLines(
+  items: PoItem[],
+  cap = 500,
+  eligible?: (item: PoItem) => boolean,
+) {
   const used = new Map<string, number>();
   return items.map((item) => {
     const prev = used.get(item.sku) || 0;
     const line = computeLineVariance(item, cap - prev);
+    // Skipped rows retain their counts and leave the cap available to later lots.
+    if (eligible && !eligible(item))
+      return { ...line, labelsQueued: 0, capped: false };
     used.set(item.sku, prev + line.labelsQueued);
     return line;
   });

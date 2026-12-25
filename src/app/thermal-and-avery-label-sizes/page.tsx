@@ -1,3 +1,5 @@
+import { PageTitle, HowTo, Questions } from "@/components/JsonLd";
+import { GuideLinks } from "@/components/Guide";
 import { meta } from "@/lib/site";
 export const metadata = meta(
   "/thermal-and-avery-label-sizes/",
@@ -7,7 +9,10 @@ export const metadata = meta(
 export default function Page() {
   return (
     <article>
-      <h1>Thermal and Avery label sizes</h1>
+      <PageTitle
+        title="Thermal and Avery label sizes"
+        path="/thermal-and-avery-label-sizes/"
+      />
       <p>
         Use 100% scale or Actual size. Turn off Fit to page, shrinking,
         borderless enlargement and multiple pages per sheet. A PDF point is 1/72
@@ -45,13 +50,32 @@ export default function Page() {
         driver offset. Increasing drift suggests scaling or the wrong paper
         size.
       </p>
-      <h2>Check the scan</h2>
-      <p>
-        Keep at least ten narrow module widths blank on both sides of the Code
-        128B symbol. Avoid folds and tape edges. If long values produce thin
-        bars, try wider stock. Scan a test label and compare the full value,
-        including leading zeros, with the <a href="/">receiving line</a>.
-      </p>
+      <HowTo
+        name="Check the scan"
+        steps={[
+          {
+            text: "Keep at least ten narrow module widths blank on both sides of the Code 128B symbol. Avoid folds and tape edges.",
+          },
+          { text: "If long values produce thin bars, try wider stock." },
+          {
+            text: "Scan a test label and compare the full value, including leading zeros, with the receiving line.",
+            link: ["receiving line", "/"],
+          },
+        ]}
+      />
+      <Questions
+        faq={[
+          [
+            "Why do the bottom rows drift on an Avery sheet?",
+            "Check that the paper size is US Letter and print at 100% scale with Fit to page off. Test on plain paper before using another sheet.",
+          ],
+          [
+            "What if one thermal print spans two labels?",
+            "Check the page length and calibrate the printer sensor for the loaded roll.",
+          ],
+        ]}
+      />
+      <GuideLinks current="/thermal-and-avery-label-sizes/" />
     </article>
   );
 }

@@ -1,3 +1,5 @@
+import { PageTitle, HowTo, Questions } from "@/components/JsonLd";
+import { GuideLinks } from "@/components/Guide";
 import { meta } from "@/lib/site";
 import { SampleButton, ScrollTable } from "@/components/ScrollTable";
 import { aliases, SAMPLE_PO_ITEMS } from "@/lib/po-parser";
@@ -27,7 +29,7 @@ export default function Page() {
   ];
   return (
     <article>
-      <h1>Purchase order CSV template</h1>
+      <PageTitle title="Purchase order CSV template" path="/csv-template/" />
       <p>
         Download stocklabel-po-template.csv to try all four receiving statuses.
         Replace the eight sample lines with your own products and open it in the{" "}
@@ -81,11 +83,36 @@ export default function Page() {
           </tbody>
         </table>
       </ScrollTable>
-      <p>
-        Format SKU and Barcode as text before typing to preserve leading zeros.
-        Wrap CSV names containing commas in double quotes. Split lots across
-        rows with the same SKU to share one safety cap.
-      </p>
+      <HowTo
+        name="Prepare a purchase order file"
+        steps={[
+          {
+            text: "Download the sample CSV and replace the example rows with your PO lines.",
+          },
+          {
+            text: "Format SKU and Barcode as text before typing to preserve leading zeros.",
+          },
+          {
+            text: "Wrap CSV names containing commas in double quotes. Split lots across rows with the same SKU to share one safety cap.",
+          },
+          {
+            text: "Import the file and verify Received Qty on every line before printing.",
+          },
+        ]}
+      />
+      <Questions
+        faq={[
+          [
+            "Which columns are required?",
+            "Include SKU and Ordered Qty. Use whole units of zero or more for quantities.",
+          ],
+          [
+            "Can I import an Excel workbook?",
+            "Yes. Put the headers in the first row of the first worksheet in an XLSX or XLS file.",
+          ],
+        ]}
+      />
+      <GuideLinks current="/csv-template/" />
     </article>
   );
 }

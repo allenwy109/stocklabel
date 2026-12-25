@@ -40,22 +40,21 @@ export default function RootLayout({
               ))}
             </div>
             <div>
-              {[
-                "LocalLedger",
-                "Tonefolio",
-                "W9Ready",
-                "KitPick",
-                "MemorialCard",
-                "Sutra Vedic",
-              ].map((name) => (
-                <a
-                  key={name}
-                  href={
-                    name === "Sutra Vedic"
-                      ? "https://sutravedic.com"
-                      : "https://" + name.toLowerCase() + ".aiotfy.com"
-                  }
-                >
+              {Object.entries({
+                LocalLedger: "https://localledger.aiotfy.com",
+                Tonefolio: "https://tonefolio.aiotfy.com",
+                W9Ready: "https://w9ready.aiotfy.com",
+                KitPick: "https://kitpick.aiotfy.com",
+                MemorialCard: "https://memorialcard.aiotfy.com",
+                DepositProof: "https://depositproof.aiotfy.com",
+                RedactLocal: "https://redact.aiotfy.com",
+                VisaTimeline: "https://visatimeline.aiotfy.com",
+                BundleIndex: "https://bundleindex.aiotfy.com",
+                BriefDeck: "https://briefdeck.aiotfy.com",
+                SeatPatch: "https://seatpatch.aiotfy.com",
+                "Sutra Vedic": "https://sutravedic.com",
+              }).map(([name, href]) => (
+                <a key={name} href={href}>
                   {name}
                 </a>
               ))}

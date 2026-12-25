@@ -17,7 +17,11 @@ it.each(["=", "+", "-", "@", "\t", "\r", "\n", "  =", "  +", "  -", "  @"])(
         location: val,
       },
     ]);
-    expect(csv).toContain("\r\n" + (safe + ",").repeat(5) + "12,8,-4,Short,8");
+    expect(csv).toContain(
+      "\r\n" +
+        (safe + ",").repeat(5) +
+        `12,8,-4,Short,${/[\t\r\n]/.test(val) ? 0 : 8}`,
+    );
   },
 );
 it("escapes quotes, commas and normalizes forbidden punctuation", () => {
@@ -26,4 +30,13 @@ it("escapes quotes, commas and normalizes forbidden punctuation", () => {
   expect(exportVarianceCsv([SAMPLE_PO_ITEMS[3]])).toContain(
     ",16,0,-16,Zero Received,0",
   );
+});
+it("keeps invalid barcode lines without consuming the cap for a later lot", () => {
+  const item = SAMPLE_PO_ITEMS[1];
+  const [, invalid, valid] = exportVarianceCsv(
+    [{ ...item, barcode: "商品" }, item],
+    5,
+  ).split("\r\n");
+  expect(invalid).toMatch(/,12,8,-4,Short,0$/);
+  expect(valid).toMatch(/,12,8,-4,Short,5$/);
 });

@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/JsonLd";
 import { meta } from "@/lib/site";
 export const metadata = meta(
   "/pricing/",
@@ -7,7 +8,7 @@ export const metadata = meta(
 export default function Page() {
   return (
     <article>
-      <h1>Pricing</h1>
+      <PageTitle title="Pricing" path="/pricing/" />
       <p>
         Free Starter is available now without an account. Paid plans are planned
         and no payment is collected here.

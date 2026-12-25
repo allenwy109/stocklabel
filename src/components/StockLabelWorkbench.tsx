@@ -508,6 +508,9 @@ export default function StockLabelWorkbench() {
             format={format}
             details={details}
           />
+          {valid.totalRawLabels > valid.labelsQueued && (
+            <aside role="status">{`Per-SKU cap reduced queued labels from ${valid.totalRawLabels} to ${valid.labelsQueued}.`}</aside>
+          )}
           {queued > 100 && (
             <aside>
               Free Starter exports the first 100 of {labels(queued)} per PDF

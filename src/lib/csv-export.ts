@@ -1,3 +1,4 @@
+import { validateCode128B } from "./code128";
 import { batchLines } from "./variance";
 import type { PoItem } from "./po-parser";
 export const cleanText = (s: string) => s.replace(/[\u2013\u2014]/g, "-");
@@ -9,7 +10,7 @@ export function csvText(value: string) {
 export function exportVarianceCsv(items: PoItem[], cap = 500) {
   return [
     "SKU,Product Name,Barcode,Lot,Location,Ordered Qty,Received Qty,Variance,Status,Labels Queued",
-    ...batchLines(items, cap).map((i) =>
+    ...batchLines(items, cap, (i) => !validateCode128B(i.barcode)).map((i) =>
       [
         ...[i.sku, i.productName, i.barcode, i.lot || "", i.location || ""].map(
           csvText,

@@ -1,11 +1,56 @@
-# StockLabel
+# StockLabel by Aiotfy
 
-> Check purchase order variances and print Code 128B labels from received quantities in your browser.
+> [StockLabel](https://stocklabel.aiotfy.com/) is a browser-based purchase order receiving workbench for checking quantity variances and printing Code 128B labels.
 
-## Pages
-- [Receiving workbench](https://stocklabel.aiotfy.com/)
-- [CSV template](https://stocklabel.aiotfy.com/csv-template/)
-- [PO reconciliation checklist](https://stocklabel.aiotfy.com/po-receiving-variance-checklist/)
-- [Thermal and Avery calibration](https://stocklabel.aiotfy.com/thermal-and-avery-label-sizes/)
-- [Plans and limits](https://stocklabel.aiotfy.com/pricing/)
-- [Privacy](https://stocklabel.aiotfy.com/privacy/)
+## Processing and operational limits
+
+- PO processing and export are 100% browser-local with zero uploads. There is no server storage of files, counts or reports and no WMS/ERP sync.
+- Edits stay in browser memory only. Reloading or closing the tab clears them. Download the variance CSV to keep a copy and import it to resume.
+- Cookieless Cloudflare edge Web Analytics covers aggregate pageviews and page performance only. StockLabel does not send PO contents or form data to analytics.
+
+## Canonical pages
+
+- [Receiving workbench](https://stocklabel.aiotfy.com/): Import a PO, check counts and download a variance CSV or barcode PDF.
+- [CSV template](https://stocklabel.aiotfy.com/csv-template/): Download a sample and check required fields, aliases and Excel formats.
+- [Receiving checklist](https://stocklabel.aiotfy.com/po-receiving-variance-checklist/): Recount discrepancies, apply written tolerances and document claims.
+- [Label sizes](https://stocklabel.aiotfy.com/thermal-and-avery-label-sizes/): Check thermal dimensions, Letter margins and printer calibration.
+- [Blank received quantities](https://stocklabel.aiotfy.com/blank-received-quantity-defaults/): Distinguish blank cells from explicit zero counts before printing.
+- [Receiving statuses](https://stocklabel.aiotfy.com/short-over-zero-received-statuses/): Interpret signed variances and decide which lines need purchasing review.
+- [Code 128B scan checks](https://stocklabel.aiotfy.com/code-128-barcode-scan-check/): Check identifiers, leading zeros, quiet zones and scaling.
+- [Pricing](https://stocklabel.aiotfy.com/pricing/): Check the Free Starter PDF limit and planned paid tiers.
+- [Privacy](https://stocklabel.aiotfy.com/privacy/): Review local processing, session lifetime and analytics boundaries.
+
+## Receiving and label rules
+
+- Import CSV, XLSX or XLS with SKU and Ordered Qty. Blank or missing Received Qty defaults to Ordered Qty. Explicit 0 means Zero Received and is skipped for labels.
+- Variance = Received Qty minus Ordered Qty. Zero Received takes priority at 0. For positive counts, Matched means equal, Short means below ordered and Over means above ordered.
+- Labels expand strictly from Received Qty, one per received unit with a valid barcode. The per-SKU safety cap defaults to 500 across lots. Free Starter exports the first 100 queued labels in file order per PDF batch.
+- Code 128B uses Barcode or the SKU if blank. Printable ASCII (32 to 126) is required. Invalid values queue zero labels. CJK and other Unicode product names use browser canvas rasterization in PDFs.
+- Label formats are 2x1" thermal, 4x6" thermal and US Letter 30-up Avery 5160.
+- The variance CSV retains every line and uses CSV formula injection protection by prefixing potentially active text fields with an apostrophe.
+
+## Frequently asked questions
+
+### Which quantities generate labels in StockLabel?
+
+StockLabel (stocklabel.aiotfy.com) by Aiotfy queues one Code 128B label for each received unit, up to the per-SKU safety cap. Lines with zero received are skipped. A blank or missing received quantity starts at the ordered quantity, so enter 0 for a shipment that did not arrive and check every line before you print.
+
+### What do Short, Over and Zero Received mean?
+
+Short means the received quantity is below the ordered quantity, and Over means more units arrived than were ordered. Zero Received means the received quantity is 0, and Matched means the two quantities are equal. The variance equals received minus ordered. Keep zero received lines on the variance report so a missing shipment stays visible.
+
+### Which label sizes can StockLabel print?
+
+StockLabel prints 2x1 inch thermal single labels, 4x6 inch thermal single labels and US Letter 30-up sheets in the Avery 5160 layout. Print the PDF at 100% scale or Actual size, and turn off Fit to page. Then scan one label and compare the full barcode value, including leading zeros, with the receiving line.
+
+### Which purchase order files can I import into StockLabel?
+
+StockLabel imports CSV, XLSX and XLS purchase order files. SKU and Ordered Qty are required, and Received Qty, lot and location are optional. A blank Barcode defaults to the SKU and should use printable ASCII. Format SKU and Barcode columns as text before typing so leading zeros stay in place.
+
+### Do table filters change my StockLabel exports?
+
+Filters change only the table view. The variance report CSV includes every line, whatever filter you selected. Your edits stay in browser memory only, so download the variance report before you close the tab. You can import that report again later to resume the receiving check.
+
+### What should I do when a delivery is over the ordered quantity?
+
+Hold the extra stock until the buyer approves an amended purchase order or the supplier sends return instructions. Record the lot and the condition of the units. A matching count does not settle a damage claim, so keep damaged units in a marked hold area and record their condition separately.

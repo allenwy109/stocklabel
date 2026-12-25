@@ -43,17 +43,40 @@ for (const root of ["src", "public", ...(existsSync("out") ? ["out"] : [])]) {
       );
       for (const m of content.matchAll(/https?:\/\/([\w.-]+\.aiotfy\.com)\b/g))
         expect(m[1]).toMatch(
-          /^(stocklabel|localledger|tonefolio|w9ready|kitpick|memorialcard)\.aiotfy\.com$/,
+          /^(stocklabel|localledger|tonefolio|w9ready|kitpick|memorialcard|depositproof|redact|visatimeline|bundleindex|briefdeck|seatpatch)\.aiotfy\.com$/,
         );
     }
   });
 }
+const paths = [
+  "/",
+  "/csv-template/",
+  "/po-receiving-variance-checklist/",
+  "/thermal-and-avery-label-sizes/",
+  "/blank-received-quantity-defaults/",
+  "/short-over-zero-received-statuses/",
+  "/code-128-barcode-scan-check/",
+  "/pricing/",
+  "/privacy/",
+];
+it("registers exactly the nine canonical routes", () => {
+  expect(Object.keys(routes).sort()).toEqual([...paths].sort());
+});
 for (const file of ["sitemap.xml", "robots.txt", "llms.txt"])
   it(file + " lists all pages", () => {
     const body = readFileSync("public/" + file, "utf8");
     expect(base).toBe("https://stocklabel.aiotfy.com");
-    expect(Object.keys(routes)).toHaveLength(6);
-    for (const path of Object.keys(routes)) expect(body).toContain(base + path);
+    const urls = paths.map((path) => base + path);
+    if (file === "sitemap.xml")
+      expect(
+        [...body.matchAll(/<loc>(.*?)<\/loc>/g)].map((m) => m[1]).sort(),
+      ).toEqual(urls.sort());
+    else
+      for (const url of urls)
+        expect(body).toContain(
+          file === "robots.txt" ? "# " + url + "\n" : "](" + url + ")",
+        );
+    if (file === "llms.txt") expect(body).not.toContain("!");
   });
 if (existsSync("out"))
   for (const path of Object.keys(routes))

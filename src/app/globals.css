@@ -599,14 +599,6 @@ article td {
 .help p {
   margin-top: 8px;
 }
-details {
-  padding: 16px 0;
-  border-bottom: 1px solid var(--rule);
-}
-summary {
-  font-weight: 600;
-  cursor: pointer;
-}
 footer {
   background: white;
   border-top: 1px solid var(--rule);
@@ -614,6 +606,12 @@ footer {
   margin-top: 60px;
   color: var(--muted);
   font-size: 13px;
+}
+footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 0;
 }
 footer .wrap > div + div {
   display: flex;

@@ -5,8 +5,19 @@ export const routes = {
   "/po-receiving-variance-checklist/": "Receiving checklist",
   "/thermal-and-avery-label-sizes/": "Label sizes",
   "/pricing/": "Pricing",
+  "/blank-received-quantity-defaults/": "Blank received quantities",
+  "/short-over-zero-received-statuses/": "Receiving statuses",
+  "/code-128-barcode-scan-check/": "Code 128B scan checks",
   "/privacy/": "Privacy",
 };
+export type Route = keyof typeof routes;
+export const primaryRoutes: Route[] = [
+  "/",
+  "/csv-template/",
+  "/po-receiving-variance-checklist/",
+  "/thermal-and-avery-label-sizes/",
+  "/pricing/",
+];
 export function meta(
   path: keyof typeof routes,
   title: string,

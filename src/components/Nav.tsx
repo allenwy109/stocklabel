@@ -2,7 +2,7 @@
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { Menu, X, ShieldCheck } from "lucide-react";
-import { routes } from "@/lib/site";
+import { primaryRoutes, routes } from "@/lib/site";
 export function Nav() {
   const path = usePathname(),
     [open, set] = useState(false);
@@ -19,17 +19,15 @@ export function Nav() {
           />
         </a>
         <nav className={open ? "open" : ""}>
-          {Object.entries(routes)
-            .slice(0, -1)
-            .map(([url, name]) => (
-              <a
-                aria-current={path === url ? "page" : undefined}
-                href={url}
-                key={url}
-              >
-                {name}
-              </a>
-            ))}
+          {primaryRoutes.map((url) => (
+            <a
+              aria-current={path === url ? "page" : undefined}
+              href={url}
+              key={url}
+            >
+              {routes[url]}
+            </a>
+          ))}
         </nav>
         <a className="secure" href="/privacy/">
           <ShieldCheck size={17} /> Local processing

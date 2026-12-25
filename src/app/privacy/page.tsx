@@ -1,3 +1,4 @@
+import { PageTitle } from "@/components/JsonLd";
 import { meta } from "@/lib/site";
 export const metadata = meta(
   "/privacy/",
@@ -7,7 +8,7 @@ export const metadata = meta(
 export default function Page() {
   return (
     <article>
-      <h1>StockLabel privacy</h1>
+      <PageTitle title="StockLabel privacy" path="/privacy/" />
       <p>
         StockLabel is part of the Aiotfy Matrix. Processing is 100%
         browser-local.
