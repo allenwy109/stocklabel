@@ -71,7 +71,9 @@ if (existsSync("out"))
       const schemas = elements('script[type="application/ld+json"]').map((el) =>
         JSON.parse(el.textContent!),
       );
-      const types = home ? ["SoftwareApplication"] : ["BreadcrumbList"];
+      const types = home
+        ? ["SoftwareApplication", "VideoObject"]
+        : ["BreadcrumbList"];
       if (guide) types.push("FAQPage", "HowTo");
       expect(schemas.map((s) => s["@type"]).sort()).toEqual(types.sort());
       for (const schema of schemas) {

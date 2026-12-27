@@ -755,3 +755,46 @@ footer .wrap > div + div {
     font-size: 12px;
   }
 }
+.walkthrough {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 5vw, 72px);
+  margin-top: 32px;
+  padding: clamp(16px, 3vw, 36px);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: white;
+  color: var(--text);
+  line-height: 1.65;
+}
+.walkthrough > div {
+  flex: 1 1 340px;
+}
+.walkthrough h2 {
+  color: var(--ink);
+  margin-top: 8px;
+}
+.walkthrough-player {
+  position: relative;
+  width: min(100%, 252px);
+  aspect-ratio: 9 / 16;
+  border: 0;
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+}
+.walkthrough-player svg {
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  padding: 17px;
+  border-radius: 50%;
+  color: white;
+  background: var(--cyan);
+  box-shadow: 0 3px 16px #11182755;
+}
+.walkthrough-player:hover svg {
+  background: var(--ink);
+}

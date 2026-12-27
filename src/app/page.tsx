@@ -1,3 +1,4 @@
+import Walkthrough from "@/components/Walkthrough";
 import { HowTo, JsonLd, Questions } from "@/components/JsonLd";
 import { GuideLinks } from "@/components/Guide";
 import { homeSteps, homeFaq } from "@/lib/geo-data";
@@ -31,6 +32,7 @@ export default function Home() {
       <StockLabelWorkbench />
       <section className="help">
         <HowTo name="How it works" steps={homeSteps} cards />
+        <Walkthrough />
         <GuideLinks current="/" />
         <Questions faq={homeFaq} />
       </section>
