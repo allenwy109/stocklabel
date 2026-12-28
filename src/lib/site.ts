@@ -8,6 +8,8 @@ export const routes = {
   "/blank-received-quantity-defaults/": "Blank received quantities",
   "/short-over-zero-received-statuses/": "Receiving statuses",
   "/code-128-barcode-scan-check/": "Code 128B scan checks",
+  "/receiving-variance-report-resume-session/": "Resume receiving session",
+  "/per-sku-label-safety-cap/": "Per-SKU label safety cap",
   "/privacy/": "Privacy",
 };
 export type Route = keyof typeof routes;

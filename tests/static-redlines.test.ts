@@ -56,10 +56,12 @@ const paths = [
   "/blank-received-quantity-defaults/",
   "/short-over-zero-received-statuses/",
   "/code-128-barcode-scan-check/",
+  "/receiving-variance-report-resume-session/",
+  "/per-sku-label-safety-cap/",
   "/pricing/",
   "/privacy/",
 ];
-it("registers exactly the nine canonical routes", () => {
+it("registers exactly the eleven canonical routes", () => {
   expect(Object.keys(routes).sort()).toEqual([...paths].sort());
 });
 for (const file of ["sitemap.xml", "robots.txt", "llms.txt"])
@@ -91,4 +93,25 @@ if (existsSync("out"))
         "/favicon.svg",
       ])
         expect(html.includes(part), part).toBe(true);
+    });
+
+if (existsSync("out"))
+  for (const path of [
+    "/receiving-variance-report-resume-session/",
+    "/per-sku-label-safety-cap/",
+  ])
+    it("enforces CL-018 GEO Wave 2 red lines on " + path, () => {
+      const html = readFileSync("out" + path + "index.html", "utf8");
+      const visible = html
+        .replace(/<script[\s\S]*?<\/script>/gi, "")
+        .replace(/<style[\s\S]*?<\/style>/gi, "")
+        .replace(/<!--[^]*?-->/g, "")
+        .replace(/<[^>]+>/g, " ");
+      expect(visible).not.toMatch(/[\u2013\u2014!$]|\b(?:prices?|offers?|trial|aggregateRating|reviews|HIPAA|SOC\s?2|GDPR|ROI)\b|\.pages\.dev|\.vercel\.app|\.github\/workflows/i);
+      const main = html.match(/<article>[\s\S]*?<\/article>/i)?.[0] ?? "";
+      expect(main).toContain("<th>Symptom</th>".replace("<th>", '<th scope="col">'));
+      expect(main).toContain('<th scope="col">Likely cause</th>');
+      expect(main).toContain('<th scope="col">What to check or fix</th>');
+      expect(main).not.toContain('href="/pricing/"');
+      expect(main).toContain("Sample PO");
     });

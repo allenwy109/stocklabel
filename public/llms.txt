@@ -17,6 +17,8 @@
 - [Blank received quantities](https://stocklabel.aiotfy.com/blank-received-quantity-defaults/): Distinguish blank cells from explicit zero counts before printing.
 - [Receiving statuses](https://stocklabel.aiotfy.com/short-over-zero-received-statuses/): Interpret signed variances and decide which lines need purchasing review.
 - [Code 128B scan checks](https://stocklabel.aiotfy.com/code-128-barcode-scan-check/): Check identifiers, leading zeros, quiet zones and scaling.
+- [Resume receiving session](https://stocklabel.aiotfy.com/receiving-variance-report-resume-session/): Save in-progress counts with the Variance Report CSV and re-import after a refresh.
+- [Per-SKU label safety cap](https://stocklabel.aiotfy.com/per-sku-label-safety-cap/): Understand how the default 500-label per-SKU cap applies across lots.
 - [Pricing](https://stocklabel.aiotfy.com/pricing/): Check the Free Starter PDF limit and planned paid tiers.
 - [Privacy](https://stocklabel.aiotfy.com/privacy/): Review local processing, session lifetime and analytics boundaries.
 
@@ -54,3 +56,11 @@ Filters change only the table view. The variance report CSV includes every line,
 ### What should I do when a delivery is over the ordered quantity?
 
 Hold the extra stock until the buyer approves an amended purchase order or the supplier sends return instructions. Record the lot and the condition of the units. A matching count does not settle a damage claim, so keep damaged units in a marked hold area and record their condition separately.
+
+### How do I resume a StockLabel receiving count after closing the browser tab?
+
+Download the Variance Report CSV before refreshing or closing the tab. Re-importing that CSV restores SKU, Product Name, Barcode, Lot, Location, Ordered Qty, and Received Qty so you can continue counting without losing prior entries.
+
+### How does the per-SKU label safety cap work across multiple lots?
+
+StockLabel caps queued Code 128B labels at 500 per SKU cumulatively in file order across all valid lots of that SKU. Received Qty, Variance, and Status remain exact in the Variance Report CSV even when queued labels are capped.

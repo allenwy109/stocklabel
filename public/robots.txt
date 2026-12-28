@@ -8,5 +8,7 @@ Sitemap: https://stocklabel.aiotfy.com/sitemap.xml
 # https://stocklabel.aiotfy.com/blank-received-quantity-defaults/
 # https://stocklabel.aiotfy.com/short-over-zero-received-statuses/
 # https://stocklabel.aiotfy.com/code-128-barcode-scan-check/
+# https://stocklabel.aiotfy.com/receiving-variance-report-resume-session/
+# https://stocklabel.aiotfy.com/per-sku-label-safety-cap/
 # https://stocklabel.aiotfy.com/pricing/
 # https://stocklabel.aiotfy.com/privacy/

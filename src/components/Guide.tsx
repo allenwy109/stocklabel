@@ -3,6 +3,11 @@ import { guideRoutes, type Step, type FAQ } from "@/lib/geo-data";
 import { HowTo, PageTitle, Questions } from "./JsonLd";
 import { ScrollTable } from "./ScrollTable";
 
+const wave2GuideRoutes: Route[] = [
+  "/receiving-variance-report-resume-session/",
+  "/per-sku-label-safety-cap/",
+];
+
 export function GuideLinks({ current }: { current: Route }) {
   const paths: Route[] =
     current === "/"
@@ -13,6 +18,7 @@ export function GuideLinks({ current }: { current: Route }) {
           "/po-receiving-variance-checklist/",
           "/thermal-and-avery-label-sizes/",
           ...guideRoutes,
+          ...wave2GuideRoutes,
         ];
   return (
     <section>
