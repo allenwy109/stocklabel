@@ -1,3 +1,4 @@
+import BillingAccount from "./BillingAccount";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource-variable/jetbrains-mono";
@@ -61,6 +62,7 @@ export default function RootLayout({
             </div>
           </div>
         </footer>
+      <BillingAccount product="stocklabel" origin="https://stocklabel.aiotfy.com" />
       </body>
     </html>
   );
