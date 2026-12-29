@@ -59,3 +59,11 @@ it("summarizes all rows", () =>
     netVariance: -22,
     exceedsFreeLimit: false,
   }));
+
+it.each([100,1000,5000])("applies batch boundary %i after SKU limits",limit=>{
+  for(const n of [limit-1,limit,limit+1]){
+    const result=expandLabelsForPrint([line(n)],{perSkuCap:6000,maxTotalLabels:limit});
+    expect(result.exportedCount).toBe(Math.min(n,limit));
+    expect(result.truncatedByBatchLimit).toBe(n>limit);
+  }
+});

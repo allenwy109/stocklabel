@@ -259,6 +259,12 @@ export default function StockLabelWorkbench() {
         </div>
       </button>
       {error && <aside role="alert">{error}</aside>}
+      <details>
+        <summary>Receiving and print preflight: {queued} eligible labels</summary>
+        <p>Net received minus ordered: {summary.netVariance}. Zero receipts print nothing. Short and over lines use the actual quantity received.</p>
+        {[100,1000,5000].map(limit=><p key={limit}>Capacity {limit}: {Math.min(queued,limit)} labels on {Math.ceil(Math.min(queued,limit)/(format==="avery-5160"?30:1))} sheets, {Math.max(0,queued-limit)} beyond this batch.</p>)}
+        {invalid.map((line,i)=><p key={i}>{cleanText(line.sku)}: {validateCode128B(line.barcode)}</p>)}
+      </details>
       <div className="metrics">
         {["Total Lines", ...statuses, "Labels Queued"].map((title, i) => {
           const Icon = Icons[i];
