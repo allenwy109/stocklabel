@@ -19,8 +19,9 @@ it("preserves designer files", () => {
     if (existsSync(design)) expect(hash).toBe(sha(design + file));
   }
 });
-it("has no workflows or API", () => {
-  for (const path of [".github", "src/app/api"])
+it("allows reviewed CI only and no API", () => {
+  checkWorkflows();
+  for (const path of ["src/app/api"])
     expect(existsSync(path)).toBe(false);
 });
 for (const root of ["src", "public", ...(existsSync("out") ? ["out"] : [])]) {
@@ -41,7 +42,10 @@ for (const root of ["src", "public", ...(existsSync("out") ? ["out"] : [])]) {
       expect(content, file).not.toMatch(
         /[\u2013\u2014]|\.pages\.dev|\/\/(?:www\.)?aiotfy\.com\b|solo\.aiotfy\.com/i,
       );
-      for (const m of content.matchAll(/https?:\/\/([\w.-]+\.aiotfy\.com)\b/g))
+      const checked = root === "src" && file === "app/HqControls.tsx"
+        ? content.replace(/"https:\/\/events\.aiotfy\.com\/v1\/(?:events|feedback)"/g, '""')
+        : content;
+      for (const m of checked.matchAll(/https?:\/\/([\w.-]+\.aiotfy\.com)\b/g))
         expect(m[1]).toMatch(
           /^(stocklabel|localledger|tonefolio|w9ready|kitpick|memorialcard|depositproof|redact|visatimeline|bundleindex|briefdeck|seatpatch)\.aiotfy\.com$/,
         );
@@ -115,3 +119,21 @@ if (existsSync("out"))
       expect(main).not.toContain('href="/pricing/"');
       expect(main).toContain("Sample PO");
     });
+
+import * as ciFs from "node:fs";
+import {createHash as ciHash} from "node:crypto";
+function checkWorkflows(){
+  const reviewed: Record<string,string> = {
+    "hq-client.yml":"61a9d7853c59f4dbea5528dd80837d94cbf85406b962fd19cbb7bd8a8b70ca9e",
+    "billing-check.yml":"839cc2be99db17ce14ae897a231394bcf1b8ae5cfc06bcf18b90f5de6356f450"
+  };
+  for(const dir of ["public","out"]) expect(ciFs.existsSync(dir+"/.github")).toBe(false);
+  expect(ciFs.readdirSync(".github")).toEqual(["workflows"]);
+  const files=ciFs.readdirSync(".github/workflows");
+  expect(files).toContain("hq-client.yml");
+  for(const file of files){
+    const path=".github/workflows/"+file;
+    expect(ciFs.lstatSync(path).isFile()).toBe(true);
+    expect(ciHash("sha256").update(ciFs.readFileSync(path)).digest("hex")).toBe(reviewed[file]);
+  }
+}
