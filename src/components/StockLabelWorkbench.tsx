@@ -1,4 +1,5 @@
 "use client";
+import {hqEvent} from "../app/HqControls";
 import { Fragment, useState, useEffect, useRef } from "react";
 import {
   UploadCloud,
@@ -145,7 +146,7 @@ export default function StockLabelWorkbench() {
     try {
       if (!/\.(csv|xlsx?)$/i.test(file.name))
         throw Error("Choose a CSV, XLSX or XLS file.");
-      replace(await parsePoFile(file), file.name);
+      replace(await parsePoFile(file), file.name); hqEvent('import'); hqEvent('result');
     } catch (e) {
       setError(
         cleanText(e instanceof Error ? e.message : "Unable to read this file."),
@@ -164,7 +165,7 @@ export default function StockLabelWorkbench() {
         perSkuCap: +cap,
         showLotAndDate: details,
       });
-      download("stocklabel-labels-" + format + ".pdf", result.pdfBytes);
+      download("stocklabel-labels-" + format + ".pdf", result.pdfBytes); hqEvent('export');
     } catch {
       setError(
         "Could not create the PDF. Check your barcode values and try again.",
@@ -210,7 +211,7 @@ export default function StockLabelWorkbench() {
           <button
             className="primary"
             disabled={busy}
-            onClick={() => replace(SAMPLE_PO_ITEMS, "Sample PO")}
+            onClick={()=>{replace(SAMPLE_PO_ITEMS,"Sample PO");hqEvent('sample');hqEvent('result')}}
           >
             <FileSpreadsheet />
             Load Warehouse Sample PO
@@ -526,12 +527,7 @@ export default function StockLabelWorkbench() {
           </button>
           <button
             disabled={!items.length}
-            onClick={() =>
-              download(
-                "stocklabel-variance-report.csv",
-                exportVarianceCsv(items, +cap),
-              )
-            }
+            onClick={()=>{download("stocklabel-variance-report.csv",exportVarianceCsv(items,+cap));hqEvent('export')}}
           >
             <FileDown />
             Export Variance Report CSV
