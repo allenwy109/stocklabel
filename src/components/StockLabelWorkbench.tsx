@@ -1,4 +1,5 @@
 "use client";
+import {useAccess} from "../app/BillingAccount";
 import { Fragment, useState, useEffect, useRef } from "react";
 import {
   UploadCloud,
@@ -107,6 +108,8 @@ const Icons = [
   Barcode,
 ];
 export default function StockLabelWorkbench() {
+  const access=useAccess();
+  const labelLimit=access?.sku==="multi"?5000:access?1000:100;
   const [items, setItems] = useState<PoItem[]>(SAMPLE_PO_ITEMS);
   const [source, setSource] = useState("Sample PO");
   const [editing, setEditing] = useState<number | null>(null);
@@ -162,7 +165,7 @@ export default function StockLabelWorkbench() {
       const result = await generateLabelPdf(items, {
         format,
         perSkuCap: +cap,
-        showLotAndDate: details,
+        showLotAndDate: details,maxTotalLabels:labelLimit,
       });
       download("stocklabel-labels-" + format + ".pdf", result.pdfBytes);
     } catch {
@@ -191,6 +194,7 @@ export default function StockLabelWorkbench() {
   const totals = [items.length, ...statuses.map((s) => counts[s]), queued];
   return (
     <>
+      {access&&<div role="status" style={{padding:12,background:"#e8f7ee",color:"#153e29"}}>Sandbox · {access.sku} active </div>}
       <div className="intro">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -511,14 +515,14 @@ export default function StockLabelWorkbench() {
           {valid.totalRawLabels > valid.labelsQueued && (
             <aside role="status">{`Per-SKU cap reduced queued labels from ${valid.totalRawLabels} to ${valid.labelsQueued}.`}</aside>
           )}
-          {queued > 100 && (
+          {queued > labelLimit && (
             <aside>
-              Free Starter exports the first 100 of {labels(queued)} per PDF
+              This plan exports the first {labelLimit} of {labels(queued)} per PDF
               batch. Full variance CSV exports are unlimited.
             </aside>
           )}
           <div className="batch">
-            {labels(Math.min(100, queued))} in PDF <span>Free Starter</span>
+            {labels(Math.min(labelLimit, queued))} in PDF <span>{access?.sku||"Free Starter"}</span>
           </div>
           <button disabled={busy || !queued} className="primary" onClick={pdf}>
             <Download />
