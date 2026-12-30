@@ -9,6 +9,8 @@ import {
 import {
   getAccess,
   getBatch,
+  projectDigest,
+  requireProject,
   publish,
   selectBatch,
   verifiedLabelLimit,
@@ -28,6 +30,7 @@ afterEach(() => {
   publish(null);
   selectBatch([], true);
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.useRealTimers();
 });
 
@@ -81,6 +84,28 @@ it("keeps a reloaded PO and requires consent and workspace selection to switch b
   expect(paid.chooseWorkspace).toHaveBeenCalledOnce();
 });
 
+it("requires the current PO digest in session storage for activation", async () => {
+  vi.stubEnv("NEXT_PUBLIC_BILLING_SANDBOX", hub);
+  const data = new Map<string, string>();
+  vi.stubGlobal("sessionStorage", {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  });
+  const key = "aiotfy-billing-project";
+  selectBatch(SAMPLE_PO_ITEMS);
+  const digest = await projectDigest(JSON.stringify(SAMPLE_PO_ITEMS));
+  await vi.waitFor(() => expect(requireProject()).toBe(digest));
+  expect([...data]).toEqual([[key, digest]]);
+  data.delete(key);
+  expect(requireProject).toThrow("Load a PO");
+  data.set(key, "different");
+  expect(requireProject).toThrow("Load a PO");
+  selectBatch([]);
+  expect(data.has(key)).toBe(false);
+  expect(requireProject).toThrow("Load a PO");
+});
+
 it("persists only a digest after activation and prevents rebinding an occupied slot", async () => {
   const data = new Map<string, string>();
   const storage = {
@@ -88,21 +113,19 @@ it("persists only a digest after activation and prevents rebinding an occupied s
     setItem: (key: string, value: string) => data.set(key, value),
   };
   const slot = crypto.randomUUID();
-  const first = await workspaceBinding(storage, slot, "private PO");
-  const concurrent = await workspaceBinding(storage, slot, "other");
+  const po = await projectDigest("private PO");
+  const other = await projectDigest("other");
+  const first = workspaceBinding(storage, slot, po);
+  const concurrent = workspaceBinding(storage, slot, other);
   expect(data.size).toBe(0);
   first.commit();
   expect(JSON.stringify([...data])).not.toContain("private PO");
-  expect((await workspaceBinding(storage, slot, "private PO")).matches()).toBe(
-    true,
-  );
+  expect(workspaceBinding(storage, slot, po).matches()).toBe(true);
   expect(() => concurrent.commit()).toThrow("another PO");
-  await expect(workspaceBinding(storage, slot, "other")).rejects.toThrow(
-    "another PO",
+  expect(() => workspaceBinding(storage, slot, other)).toThrow("another PO");
+  expect(workspaceBinding(storage, crypto.randomUUID(), other).matches()).toBe(
+    false,
   );
-  expect(
-    (await workspaceBinding(storage, crypto.randomUUID(), "other")).matches(),
-  ).toBe(false);
 });
 
 it("consumes only the return parameter and caps pending payment checks", async () => {

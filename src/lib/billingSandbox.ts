@@ -41,18 +41,13 @@ export async function hubRequest(
   return value;
 }
 
-export async function workspaceBinding(
+export function workspaceBinding(
   storage: Pick<Storage, "getItem" | "setItem">,
   workspace: string,
-  batch: string,
+  id: string,
 ) {
-  if (!batch) throw Error("Load a PO before opening a workspace.");
+  if (!id) throw Error("Load a PO before opening a workspace.");
   const key = "stocklabel:workspace:" + workspace;
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(batch),
-  );
-  const id = btoa(String.fromCharCode(...new Uint8Array(hash)));
   function check() {
     const existing = storage.getItem(key);
     if (existing !== null && existing !== id)

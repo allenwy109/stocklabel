@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import {
-  getBatch,
+  requireProject,
   getAccess,
   publish,
   type Access,
@@ -105,9 +105,8 @@ export default function BillingSandbox({
 
   async function openOrder(o: Order, workspace: string) {
     const version = session.current;
-    const batch = getBatch();
-    const binding = await workspaceBinding(localStorage, workspace, batch);
-    if (version !== session.current || batch !== getBatch()) return;
+    const project = requireProject();
+    const binding = workspaceBinding(localStorage, workspace, project);
     if (
       !binding.matches() &&
       !confirm(
@@ -117,6 +116,7 @@ export default function BillingSandbox({
       return;
     const args = { token, id: o.id, sku: o.sku, workspace };
     async function activate() {
+      if (project !== requireProject()) throw Error("The PO changed.");
       const grant = await call("account/activate", args);
       if (
         grant.sku !== o.sku ||
@@ -124,7 +124,7 @@ export default function BillingSandbox({
         grant.active === false
       )
         throw Error("Invalid access response");
-      if (batch !== getBatch())
+      if (project !== requireProject())
         throw Error("The PO changed. Choose a workspace again.");
     }
     await activate();

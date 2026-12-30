@@ -1,11 +1,6 @@
 "use client";
-import {
-  getLabelLimit,
-  selectBatch,
-  useAccess,
-  verifiedLabelLimit,
-} from "../lib/billingAccess";
 import { Fragment, useState, useEffect, useRef } from "react";
+import {useAccess} from "../app/BillingAccount";
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -113,16 +108,8 @@ const Icons = [
   Barcode,
 ];
 export default function StockLabelWorkbench() {
-  const access = useAccess();
-  const labelLimit = getLabelLimit(access);
+  const { access, labelLimit, selectBatch } = useAccess(SAMPLE_PO_ITEMS);
   const [items, setItems] = useState<PoItem[]>(SAMPLE_PO_ITEMS);
-  useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_BILLING_SANDBOX) return;
-    selectBatch(SAMPLE_PO_ITEMS);
-    return () => {
-      selectBatch([], true);
-    };
-  }, []);
   const [source, setSource] = useState("Sample PO");
   const [editing, setEditing] = useState<number | null>(null);
   const [filter, setFilter] = useState("All");
@@ -174,19 +161,11 @@ export default function StockLabelWorkbench() {
     setBusy(true);
     setError("");
     try {
-      const maxTotalLabels = await verifiedLabelLimit(access);
-      if (maxTotalLabels === null) {
-        setError(
-          "Could not verify access. Open Purchases and choose a workspace again.",
-        );
-        return;
-      }
       const { generateLabelPdf } = await import("@/lib/label-pdf");
       const result = await generateLabelPdf(items, {
         format,
         perSkuCap: +cap,
-        showLotAndDate: details,
-        maxTotalLabels,
+        showLotAndDate: details,maxTotalLabels:labelLimit,
       });
       download("stocklabel-labels-" + format + ".pdf", result.pdfBytes);
     } catch {
@@ -215,14 +194,7 @@ export default function StockLabelWorkbench() {
   const totals = [items.length, ...statuses.map((s) => counts[s]), queued];
   return (
     <>
-      {process.env.NEXT_PUBLIC_BILLING_SANDBOX && access && (
-        <div
-          role="status"
-          style={{ padding: 12, background: "#e8f7ee", color: "#153e29" }}
-        >
-          Sandbox · {access.sku} active{" "}
-        </div>
-      )}
+      {access&&<div role="status" style={{padding:12,background:"#e8f7ee",color:"#153e29"}}>Sandbox · {access.sku} active </div>}
       <div className="intro">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -545,15 +517,22 @@ export default function StockLabelWorkbench() {
           )}
           {queued > labelLimit && (
             <aside>
-              This plan exports the first {labelLimit} of {labels(queued)} per
-              PDF batch. Full variance CSV exports are unlimited.
+              This plan exports the first {labelLimit} of {labels(queued)} per PDF
+              batch. Full variance CSV exports are unlimited.
             </aside>
           )}
           <div className="batch">
-            {labels(Math.min(labelLimit, queued))} in PDF{" "}
-            <span>{access?.sku || "Free Starter"}</span>
+            {labels(Math.min(labelLimit, queued))} in PDF <span>{access?.sku||"Free Starter"}</span>
           </div>
-          <button disabled={busy || !queued} className="primary" onClick={pdf}>
+          <button disabled={busy || !queued} className="primary" onClick={async () => {
+            setBusy(true);
+            if (access && !(await access.verify())) {
+              setBusy(false);
+              setError("Could not verify access. Open Purchases and choose a workspace again.");
+              return;
+            }
+            await pdf();
+          }}>
             <Download />
             Download Barcode Labels PDF
           </button>

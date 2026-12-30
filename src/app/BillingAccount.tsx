@@ -2,6 +2,8 @@
 
 import { lazy, Suspense } from "react";
 
+export { useAccess } from "../lib/billingAccess";
+
 const BillingSandbox = process.env.NEXT_PUBLIC_BILLING_SANDBOX
   ? lazy(() => import("./BillingSandbox"))
   : null;

@@ -1,5 +1,13 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { PoItem } from "./po-parser";
+
+export async function projectDigest(snapshot: string) {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(snapshot),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(hash)));
+}
 
 export type Access = {
   sku: string;
@@ -24,8 +32,40 @@ export function publish(value: Access | null) {
 }
 export const getAccess = () => current;
 export const getBatch = () => batch;
-export function useAccess() {
-  return useSyncExternalStore(subscribe, getAccess, () => null);
+export function useAccess(initial: PoItem[]) {
+  const access = useSyncExternalStore(subscribe, getAccess, () => null);
+  useEffect(() => {
+    if (!process.env.NEXT_PUBLIC_BILLING_SANDBOX) return;
+    selectBatch(initial);
+    return () => {
+      selectBatch([], true);
+    };
+  }, [initial]);
+  return { access, selectBatch, labelLimit: getLabelLimit(access) };
+}
+
+const projectKey = "aiotfy-billing-project";
+let project = "";
+
+async function saveProject(snapshot: string) {
+  try {
+    sessionStorage.removeItem(projectKey);
+    if (!snapshot) return;
+    const id = await projectDigest(snapshot);
+    if (snapshot !== batch) return;
+    sessionStorage.setItem(projectKey, id);
+    project = id;
+  } catch {
+    // Storage may be disabled. Keep free exports available.
+  }
+}
+
+export function requireProject() {
+  if (!project || sessionStorage.getItem(projectKey) !== project)
+    throw Error(
+      "Load a PO and enable session storage before opening a workspace.",
+    );
+  return project;
 }
 
 // Snapshot the imported PO only. Counting received items does not switch batches.
@@ -42,6 +82,8 @@ export function selectBatch(items: PoItem[], unloading = false) {
   )
     return false;
   batch = next;
+  project = "";
+  if (process.env.NEXT_PUBLIC_BILLING_SANDBOX) void saveProject(next);
   if (access) {
     publish(null);
     if (!unloading) access.chooseWorkspace();
