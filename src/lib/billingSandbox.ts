@@ -1,0 +1,91 @@
+const hubHost = "billing-sandbox.aiotfy.com";
+
+export function isBillingOrigin(api?: string) {
+  return api === `https://${hubHost}`;
+}
+
+export async function hubRequest(
+  api: string | undefined,
+  product: string,
+  path: string,
+  args: Record<string, string>,
+  unauthorized: () => void,
+) {
+  if (!isBillingOrigin(api)) throw Error("Invalid billing origin.");
+  const r = await fetch(api + "/v1/" + path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...args, product }),
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    redirect: "error",
+  });
+  if (r.status === 401) {
+    unauthorized();
+    throw Error("Please verify your email again.");
+  }
+  if (path === "account/activate" && r.status === 409)
+    throw Error(
+      "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+    );
+  if (!r.ok)
+    throw Error(
+      r.status === 404 && path === "order-status"
+        ? "Unknown order"
+        : r.status === 403
+          ? "Check your code or request a new one."
+          : "Unable to complete this request. Please try again later.",
+    );
+  const value = await r.json();
+  if (value.sandbox !== true) throw Error("Invalid billing response.");
+  return value;
+}
+
+export async function workspaceBinding(
+  storage: Pick<Storage, "getItem" | "setItem">,
+  workspace: string,
+  batch: string,
+) {
+  if (!batch) throw Error("Load a PO before opening a workspace.");
+  const key = "stocklabel:workspace:" + workspace;
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(batch),
+  );
+  const id = btoa(String.fromCharCode(...new Uint8Array(hash)));
+  function check() {
+    const existing = storage.getItem(key);
+    if (existing !== null && existing !== id)
+      throw Error(
+        "This workspace belongs to another PO. Choose another workspace or activate a new one.",
+      );
+  }
+  check();
+  return {
+    commit() {
+      check();
+      storage.setItem(key, id);
+    },
+    matches: () => storage.getItem(key) === id,
+  };
+}
+
+export function consumeReturn(url: URL) {
+  if (url.searchParams.get("billing") !== "return") return false;
+  url.searchParams.delete("billing");
+  return true;
+}
+
+export async function pollOrder(
+  status: () => Promise<string>,
+  signal: AbortSignal,
+) {
+  for (let attempt = 0; attempt < 10 && !signal.aborted; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (signal.aborted) break;
+    const result = await status();
+    if (["paid", "expired", "failed", "refunded"].includes(result))
+      return result;
+  }
+  return "pending";
+}

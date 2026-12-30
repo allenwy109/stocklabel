@@ -1,5 +1,10 @@
 "use client";
-import {useAccess} from "../app/BillingAccount";
+import {
+  getLabelLimit,
+  selectBatch,
+  useAccess,
+  verifiedLabelLimit,
+} from "../lib/billingAccess";
 import { Fragment, useState, useEffect, useRef } from "react";
 import {
   UploadCloud,
@@ -108,9 +113,16 @@ const Icons = [
   Barcode,
 ];
 export default function StockLabelWorkbench() {
-  const access=useAccess();
-  const labelLimit=access?.sku==="multi"?5000:access?1000:100;
+  const access = useAccess();
+  const labelLimit = getLabelLimit(access);
   const [items, setItems] = useState<PoItem[]>(SAMPLE_PO_ITEMS);
+  useEffect(() => {
+    if (!process.env.NEXT_PUBLIC_BILLING_SANDBOX) return;
+    selectBatch(SAMPLE_PO_ITEMS);
+    return () => {
+      selectBatch([], true);
+    };
+  }, []);
   const [source, setSource] = useState("Sample PO");
   const [editing, setEditing] = useState<number | null>(null);
   const [filter, setFilter] = useState("All");
@@ -136,6 +148,7 @@ export default function StockLabelWorkbench() {
     .map((l, i) => ({ ...l, i }))
     .filter((l) => filter === "All" || filter === l.status || editing === l.i);
   function replace(next: PoItem[], name: string) {
+    if (process.env.NEXT_PUBLIC_BILLING_SANDBOX && !selectBatch(next)) return;
     setItems(next);
     setSource(name);
     setFilter("All");
@@ -161,11 +174,19 @@ export default function StockLabelWorkbench() {
     setBusy(true);
     setError("");
     try {
+      const maxTotalLabels = await verifiedLabelLimit(access);
+      if (maxTotalLabels === null) {
+        setError(
+          "Could not verify access. Open Purchases and choose a workspace again.",
+        );
+        return;
+      }
       const { generateLabelPdf } = await import("@/lib/label-pdf");
       const result = await generateLabelPdf(items, {
         format,
         perSkuCap: +cap,
-        showLotAndDate: details,maxTotalLabels:labelLimit,
+        showLotAndDate: details,
+        maxTotalLabels,
       });
       download("stocklabel-labels-" + format + ".pdf", result.pdfBytes);
     } catch {
@@ -194,7 +215,14 @@ export default function StockLabelWorkbench() {
   const totals = [items.length, ...statuses.map((s) => counts[s]), queued];
   return (
     <>
-      {access&&<div role="status" style={{padding:12,background:"#e8f7ee",color:"#153e29"}}>Sandbox · {access.sku} active </div>}
+      {process.env.NEXT_PUBLIC_BILLING_SANDBOX && access && (
+        <div
+          role="status"
+          style={{ padding: 12, background: "#e8f7ee", color: "#153e29" }}
+        >
+          Sandbox · {access.sku} active{" "}
+        </div>
+      )}
       <div className="intro">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
@@ -517,12 +545,13 @@ export default function StockLabelWorkbench() {
           )}
           {queued > labelLimit && (
             <aside>
-              This plan exports the first {labelLimit} of {labels(queued)} per PDF
-              batch. Full variance CSV exports are unlimited.
+              This plan exports the first {labelLimit} of {labels(queued)} per
+              PDF batch. Full variance CSV exports are unlimited.
             </aside>
           )}
           <div className="batch">
-            {labels(Math.min(labelLimit, queued))} in PDF <span>{access?.sku||"Free Starter"}</span>
+            {labels(Math.min(labelLimit, queued))} in PDF{" "}
+            <span>{access?.sku || "Free Starter"}</span>
           </div>
           <button disabled={busy || !queued} className="primary" onClick={pdf}>
             <Download />
