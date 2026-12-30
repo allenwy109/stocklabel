@@ -24,13 +24,17 @@ export async function hubRequest(
     unauthorized();
     throw Error("Please verify your email again.");
   }
-  if (path === "account/activate" && r.status === 409)
-    throw Error(
-      "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
-    );
   if (!r.ok) {
     const failure = await r.json().catch(() => ({}));
     const code = typeof failure?.error === "string" ? failure.error : "";
+    if (
+      path === "account/activate" &&
+      r.status === 409 &&
+      code !== "manual_reissue_required"
+    )
+      throw Error(
+        "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+      );
     throw Error(
       code === "commitment_mismatch"
         ? "This workspace belongs to different material. Activate a new slot or contact support for audited reissue."

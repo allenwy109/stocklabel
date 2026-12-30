@@ -175,3 +175,44 @@ it("offers plans only after verification and sends the token only on checkout", 
   expect(source).toContain('call("checkout", { ...info, token })');
   expect(source.match(/call\("order-status", info\)/g)).toHaveLength(2);
 });
+
+it.each([
+  [
+    "manual reissue",
+    JSON.stringify({ error: "manual_reissue_required" }),
+    "This historical workspace cannot be restored automatically. Contact support for audited reissue or retirement.",
+  ],
+  [
+    "other conflict",
+    JSON.stringify({ error: "other_conflict" }),
+    "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+  ],
+  [
+    "commitment mismatch",
+    JSON.stringify({ error: "commitment_mismatch" }),
+    "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+  ],
+  [
+    "empty body",
+    null,
+    "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+  ],
+  [
+    "non-JSON body",
+    "Conflict",
+    "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+  ],
+  [
+    "null body",
+    "null",
+    "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
+  ],
+])("maps activation 409 with %s", async (_name, body, message) => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => new Response(body, { status: 409 })),
+  );
+  await expect(
+    hubRequest(hub, "stocklabel", "account/activate", {}, vi.fn()),
+  ).rejects.toThrow(new Error(message));
+});
