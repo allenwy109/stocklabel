@@ -18,7 +18,7 @@ export default function Page() {
         Your purchase orders, SKUs, receiving counts, variance CSVs and barcode
         PDFs never leave your device through StockLabel. They are never uploaded
         to any server. StockLabel never collects, logs or uploads your files or
-        form data.
+        workbench form data.
       </p>
       <p>
         Reloading or closing the tab clears the current workbench. Downloaded
@@ -27,7 +27,7 @@ export default function Page() {
       </p>
       <h2>Cookieless analytics</h2>
       <p>
-        StockLabel uses only cookieless Cloudflare edge Web Analytics for basic
+        StockLabel uses cookieless Cloudflare edge Web Analytics for basic
         page performance and aggregate pageviews. No advertising trackers or
         external font services run in the workbench.
       </p>
@@ -37,6 +37,10 @@ export default function Page() {
         with privacy questions. Please omit purchase orders and inventory data
         from your message.
       </p>
+      <section>
+        <h2>Optional HQ analytics</h2>
+        <p>Your browser saves your choice in localStorage. If you opt in, Aiotfy HQ receives usage events at events.aiotfy.com/v1/events with a random visitor ID valid for up to 30 days in localStorage, a session ID, channel and campaign code. Optional feedback sends only the product, a submission ID, topic, rating and reason to events.aiotfy.com/v1/feedback. Neither request includes filenames or file contents. To withdraw, select HQ analytics · change and then No thanks. Do Not Track and Global Privacy Control block both requests.</p>
+      </section>
     </article>
   );
 }

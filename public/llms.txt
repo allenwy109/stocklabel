@@ -6,7 +6,7 @@
 
 - PO processing and export are 100% browser-local with zero uploads. There is no server storage of files, counts or reports and no WMS/ERP sync.
 - Edits stay in browser memory only. Reloading or closing the tab clears them. Download the variance CSV to keep a copy and import it to resume.
-- Cookieless Cloudflare edge Web Analytics covers aggregate pageviews and page performance only. StockLabel does not send PO contents or form data to analytics.
+- Cookieless Cloudflare edge Web Analytics covers aggregate pageviews and page performance only. StockLabel does not send PO contents or workbench form data to analytics.
 
 ## Canonical pages
 
@@ -64,3 +64,7 @@ Download the Variance Report CSV before refreshing or closing the tab. Re-import
 ### How does the per-SKU label safety cap work across multiple lots?
 
 StockLabel caps queued Code 128B labels at 500 per SKU cumulatively in file order across all valid lots of that SKU. Received Qty, Variance, and Status remain exact in the Variance Report CSV even when queued labels are capped.
+
+## Optional HQ analytics
+
+Your browser saves your choice in localStorage. If you opt in, Aiotfy HQ receives usage events at events.aiotfy.com/v1/events with a random visitor ID valid for up to 30 days in localStorage, a session ID, channel and campaign code. Optional feedback sends only the product, a submission ID, topic, rating and reason to events.aiotfy.com/v1/feedback. Neither request includes filenames or file contents. To withdraw, select HQ analytics · change and then No thanks. Do Not Track and Global Privacy Control block both requests.

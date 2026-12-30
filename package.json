@@ -24,6 +24,7 @@
     "@types/react": "19",
     "@types/react-dom": "19",
     "autoprefixer": "10",
+    "jsdom": "^26.1.0",
     "postcss": "8.5.35",
     "prettier": "3",
     "tailwindcss": "3",
