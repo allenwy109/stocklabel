@@ -28,14 +28,23 @@ export async function hubRequest(
     throw Error(
       "Workspace unavailable. Choose an existing workspace for this PO or check your plan's available slots.",
     );
-  if (!r.ok)
+  if (!r.ok) {
+    const failure = await r.json().catch(() => ({}));
+    const code = typeof failure?.error === "string" ? failure.error : "";
     throw Error(
-      r.status === 404 && path === "order-status"
-        ? "Unknown order"
-        : r.status === 403
-          ? "Check your code or request a new one."
-          : "Unable to complete this request. Please try again later.",
+      code === "commitment_mismatch"
+        ? "This workspace belongs to different material. Activate a new slot or contact support for audited reissue."
+        : code === "manual_reissue_required"
+          ? "This historical workspace cannot be restored automatically. Contact support for audited reissue or retirement."
+          : code === "commitment_required"
+            ? "Material commitment required to activate this workspace."
+            : r.status === 404 && path === "order-status"
+              ? "Unknown order"
+              : r.status === 403
+                ? "Check your code or request a new one."
+                : "Unable to complete this request. Please try again later.",
     );
+  }
   const value = await r.json();
   if (value.sandbox !== true) throw Error("Invalid billing response.");
   return value;
