@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   consumeReturn,
@@ -159,4 +160,18 @@ it("runs session reset immediately on Hub 401", async () => {
   ).rejects.toThrow("verify your email");
   expect(reset).toHaveBeenCalledOnce();
   expect(getAccess()).toBeNull();
+});
+
+it("keeps the retired billing workflow out of the client", () => {
+  expect(existsSync(".github/workflows/billing-check.yml")).toBe(false);
+});
+
+it("offers plans only after verification and sends the token only on checkout", () => {
+  const source = readFileSync("src/app/BillingSandbox.tsx", "utf8");
+  const [signedOut, signedIn] = source.split("{!token ? (")[1].split(") : (");
+  expect(signedOut).toContain("Verify your email to check out");
+  expect(signedOut).not.toContain("checkout(sku)");
+  expect(signedIn).toContain("checkout(sku)");
+  expect(source).toContain('call("checkout", { ...info, token })');
+  expect(source.match(/call\("order-status", info\)/g)).toHaveLength(2);
 });

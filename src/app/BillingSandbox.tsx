@@ -228,7 +228,7 @@ export default function BillingSandbox({
         return;
       }
     }
-    const data = await call("checkout", info);
+    const data = await call("checkout", { ...info, token });
     const url = new URL(data.url);
     if (data.id !== info.id || url.origin !== "https://checkout.stripe.com")
       throw Error("Invalid checkout.");
@@ -274,17 +274,6 @@ export default function BillingSandbox({
       </button>
       {show && (
         <div style={{ display: "grid", gap: 12, paddingTop: 12 }}>
-          {plans.map(([sku, cents, label]) => (
-            <button
-              key={sku}
-              type="button"
-              disabled={busy}
-              onClick={() => run(() => checkout(sku))}
-            >
-              Test {label} · US${(cents / 100).toFixed(2)}{" "}
-              {product === "stocklabel" ? "/ month" : "once"} + applicable tax
-            </button>
-          ))}
           {!token ? (
             <form
               style={{ display: "grid", gap: 8 }}
@@ -306,6 +295,7 @@ export default function BillingSandbox({
                 });
               }}
             >
+              <p>Verify your email to check out or restore purchases.</p>
               <label>
                 Purchase email{" "}
                 <input
@@ -331,7 +321,7 @@ export default function BillingSandbox({
                 </label>
               )}
               <button disabled={busy}>
-                {sent ? "Restore purchases" : "Email me a code"}
+                {sent ? "Verify email" : "Email me a code"}
               </button>
               {sent && (
                 <button type="button" disabled={busy} onClick={reset}>
@@ -341,6 +331,17 @@ export default function BillingSandbox({
             </form>
           ) : (
             <>
+              {plans.map(([sku, cents, label]) => (
+                <button
+                  key={sku}
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => checkout(sku))}
+                >
+                  Test {label} · US${(cents / 100).toFixed(2)}{" "}
+                  {product === "stocklabel" ? "/ month" : "once"} + applicable tax
+                </button>
+              ))}
               <button
                 type="button"
                 disabled={busy}
