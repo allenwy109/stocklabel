@@ -577,6 +577,16 @@ article ul {
 article ul {
   list-style: disc;
 }
+article a.primary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: white;
+  text-decoration: none;
+}
 article a,
 .help a,
 footer a:hover {

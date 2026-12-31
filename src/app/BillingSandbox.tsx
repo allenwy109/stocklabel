@@ -1,4 +1,5 @@
 "use client";
+import { useBillingPanel } from "./useBillingPanel";
 import { sandboxApi } from "../lib/billingOrigin.mjs";
 import { buyerKey, currentReceipt, pollLiveReturn } from "../lib/liveCheckout";
 import { useEffect, useRef, useState } from "react";
@@ -53,6 +54,7 @@ export default function BillingSandbox({
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [host, setHost] = useState(false);
+  const panel = useBillingPanel(host, show, notice, setShow, setNotice);
 
   const session = useRef(0);
   const [returning, setReturning] = useState(false);
@@ -271,7 +273,7 @@ export default function BillingSandbox({
   }
   return (
     <aside
-      id="billing-account"
+      ref={panel} tabIndex={-1} id="billing-account"
       aria-label={sandbox ? "Sandbox billing" : "Billing"}
       style={{
         margin: "20px auto",
