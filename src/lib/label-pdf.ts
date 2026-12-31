@@ -35,7 +35,7 @@ export async function generateLabelPdf(
     mono = await doc.embedFont(StandardFonts.Courier);
   const date = today();
   let content = "";
-  const cache = new Map<string, { ref: PDFRef; width: number }>();
+  const cache = new Map<string, { ref: PDFRef; advance: number }>();
   let ctx: CanvasRenderingContext2D | null = null;
   const sheet = format === "avery-5160";
   let previousPage: PDFPage | undefined;
@@ -97,13 +97,13 @@ export async function generateLabelPdf(
             ? text.replace(/[\p{Nd}Ａ-Ｚａ-ｚ]+/gu, run => run.normalize("NFKC"))
             : text;
           const runs = (value: string) => simple
-            ? value.match(/[ -~\xa0-\xff]+|[^ -~\xa0-\xff]+/g) ?? []
+            ? value.match(/[ -~\xa0-\xff]+|./gu) ?? []
             : [value];
           const vector = (run: string) => simple && /^[ -~\xa0-\xff]+$/.test(run);
           const cacheKey = (run: string) => JSON.stringify([size, run]);
           const runWidth = (run: string) => vector(run)
             ? font.widthOfTextAtSize(run, size)
-            : cache.get(cacheKey(run))?.width ?? Math.ceil(surface.measureText(run).width) + 2;
+            : cache.get(cacheKey(run))?.advance ?? surface.measureText(run).width;
           const measure = (value: string) => runs(value).reduce((sum, run) => sum + runWidth(run), 0);
           const label = fit(printable, max, measure);
           let left = x + (width - measure(label)) / 2;
@@ -113,14 +113,22 @@ export async function generateLabelPdf(
               content += drawText(run, left);
             } else {
               const key = cacheKey(run);
-              let ref = cache.get(key)?.ref;
-              if (!ref) {
-                ref = embedStencil(doc, surface, run, size, w, scale);
-                if (cache.size >= 128) cache.clear();
-                cache.set(key, { ref, width: w });
+              // The stencil has a point of ink clearance on either side.
+              // Advance by the measured width only, even for punctuation.
+              const imageWidth = Math.ceil(w) + 2;
+              let glyph = cache.get(key);
+              if (glyph) {
+                cache.delete(key); // Reinsert as most recently used.
+              } else {
+                const ref = embedStencil(doc, surface, run, size, imageWidth, scale);
+                glyph = { ref, advance: w };
+                if (cache.size >= 128) cache.delete(cache.keys().next().value!);
               }
-              const name = page.node.newXObject("Image", ref);
-              content += `q ${w} 0 0 ${size * 1.5} ${left.toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
+              cache.set(key, glyph);
+              // Repeated glyphs share one resource entry per page.
+              const name = PDFName.of("G" + glyph.ref.objectNumber);
+              page.node.setXObject(name, glyph.ref);
+              content += `q ${imageWidth} 0 0 ${size * 1.5} ${(left - 1).toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
             }
             left += w;
           }

@@ -57,13 +57,13 @@ it.each([1, Number.MAX_SAFE_INTEGER])("rejects 5,000 plus %i labels before PDF a
   }
 });
 
-it("shares the Chinese stencil and preserves distinct 4x6 serials across 5,000 labels", async () => {
+it("shares Chinese glyph stencils and preserves distinct 4x6 serials across 5,000 labels", async () => {
   // Exercise the browser path without a native Canvas dependency. Put ink
   // at opposite ends of two rows, including a partial final byte.
   const fillText = vi.fn();
   const context = {
     scale: vi.fn(), clearRect: vi.fn(), fillText,
-    measureText: () => ({ width: 71 }),
+    measureText: () => ({ width: 17 }),
     getImageData: (_x: number, _y: number, width: number, height: number) => {
       const data = new Uint8ClampedArray(width * height * 4);
       data[3] = 255;
@@ -80,8 +80,7 @@ it("shares the Chinese stencil and preserves distinct 4x6 serials across 5,000 l
     const pdf = await PDFDocument.load(result.pdfBytes);
     expect(pdf.getPageCount()).toBe(5000);
     expect(createElement).toHaveBeenCalledTimes(1);
-    expect(fillText).toHaveBeenCalledTimes(1);
-    expect(fillText).toHaveBeenCalledWith("商品编号", 1, expect.any(Number));
+    expect(fillText.mock.calls.map(([glyph]) => glyph)).toEqual([..."商品编号"]);
     for (const i of [0, 4999]) {
       const node = pdf.getPage(i).node;
       const commands = inflateSync((node.Contents() as PDFArray).lookup(0, PDFRawStream).contents).toString("ascii");
@@ -91,10 +90,10 @@ it("shares the Chinese stencil and preserves distinct 4x6 serials across 5,000 l
     const stencils = pdf.context.enumerateIndirectObjects().filter(
       ([, obj]) => obj instanceof PDFRawStream && obj.dict.toString().includes("/ImageMask true"),
     );
-    expect(stencils).toHaveLength(1);
+    expect(stencils).toHaveLength(4);
     const mask = inflateSync((stencils[0][1] as PDFRawStream).contents);
     expect(mask[0]).toBe(0x80);
-    expect(mask[73]).toBe(0x10); // 292 pixels per row, padded to 37 bytes
+    expect(mask[19]).toBe(0x10); // 76 pixels per row, padded to 10 bytes
     expect(result.pdfBytes.length).toBeLessThan(10 * 1024 ** 2);
     expect(process.resourceUsage().maxRSS - before).toBeLessThan(384 * 1024);
   } finally {
@@ -102,21 +101,26 @@ it("shares the Chinese stencil and preserves distinct 4x6 serials across 5,000 l
   }
 }, 35000);
 
-it("reuses CJK runs around serials across punctuation, widths and positions", async () => {
+function stubCanvas(size: number) {
+  const fillText = vi.fn();
+  const context = {
+    scale: vi.fn(), clearRect: vi.fn(), fillText,
+    measureText: (text: string) => ({ width: Array.from(text).length * size }),
+    getImageData: (_x: number, _y: number, w: number, h: number) =>
+      ({ data: new Uint8ClampedArray(w * h * 4) }),
+  };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  return fillText;
+}
+
+it("reuses CJK glyphs around serials across punctuation, widths and positions", async () => {
   const names = [
     "商品编号：#", "商品，编号。#", "蓝色陶瓷咖啡杯（大号）#", "【商品编号】#",
     "商品、编号；#", "#（大号）", "品番「#」", "茶杯【#】蓝色", "咖啡杯・#",
     "Café 商品：#／红", "ＡＢＣ商品＃#！", "商品编号：#".normalize("NFKC"),
     "商品编号：＃#", "品番：﹙#﹚", "商品#号", "特价　#",
   ];
-  const fillText = vi.fn();
-  const context = {
-    scale: vi.fn(), clearRect: vi.fn(), fillText,
-    measureText: (text: string) => ({ width: Array.from(text).length * 18 }),
-    getImageData: (_x: number, _y: number, w: number, h: number) =>
-      ({ data: new Uint8ClampedArray(w * h * 4) }),
-  };
-  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  const fillText = stubCanvas(18);
   try {
     const labels = items.map((item, i) => {
       const serial = String(1000 + i);
@@ -129,11 +133,9 @@ it("reuses CJK runs around serials across punctuation, widths and positions", as
     const before = process.resourceUsage().maxRSS;
     const result = await generateLabelPdf(labels, { format: "thermal-4x6", maxTotalLabels: 5000 });
     const pdf = await PDFDocument.load(result.pdfBytes);
-    const runs = fillText.mock.calls.map(([run]) => run);
-    expect(runs).toContain("蓝色陶瓷咖啡杯（大号）");
-    expect(runs).toContain("商品编号：");
-    expect(runs.length).toBe(new Set(runs).size);
-    expect(runs.length).toBeLessThanOrEqual(names.length * 2);
+    const glyphs = fillText.mock.calls.map(([glyph]) => glyph);
+    expect(glyphs).toEqual(expect.arrayContaining([..."蓝色陶瓷咖啡杯（大号）商品编号："]));
+    expect(glyphs.length).toBe(new Set(glyphs).size);
     for (const i of [...Array.from({ length: names.length * 2 }, (_, i) => i), 4999]) {
       const contents = pdf.getPage(i).node.Contents() as PDFArray;
       const commands = inflateSync(contents.lookup(0, PDFRawStream).contents).toString("ascii");
@@ -147,3 +149,52 @@ it("reuses CJK runs around serials across punctuation, widths and positions", as
     vi.unstubAllGlobals();
   }
 }, 35000);
+
+it.each([
+  ["thermal-2x1", 8, 5000],
+  ["thermal-4x6", 18, 5000],
+  ["avery-5160", 8, 167],
+] as const)("shares glyphs across 200 rotating Chinese names on 5,000 distinct %s labels", async (format, size, pages) => {
+  const colors = "红黄蓝白紫灰橙粉绿黑";
+  const fabrics = "棉麻丝绒皮";
+  const categories = "衣裤帽袜";
+  const labels = items.map((item, i) => ({
+    ...item,
+    productName: "商品编号：" + colors[i % 10] + fabrics[Math.floor(i / 10) % 5]
+      + categories[Math.floor(i / 50) % 4] + i,
+  }));
+  const fillText = stubCanvas(size);
+  try {
+    const before = process.resourceUsage().maxRSS;
+    const result = await generateLabelPdf(labels, { format, maxTotalLabels: 5000 });
+    const pdf = await PDFDocument.load(result.pdfBytes);
+    expect(process.resourceUsage().maxRSS - before).toBeLessThan(384 * 1024);
+    expect(result.pdfBytes.length).toBeLessThan(10 * 1024 ** 2);
+    expect(result.labelCount).toBe(5000);
+    expect(pdf.getPageCount()).toBe(pages);
+    const expected = Array.from("商品编号：" + colors + fabrics + categories);
+    expect(fillText.mock.calls.map(([glyph]) => glyph).sort()).toEqual(expected.sort());
+    const contents = pdf.getPage(pages - 1).node.Contents() as PDFArray;
+    const commands = inflateSync(contents.lookup(0, PDFRawStream).contents).toString("ascii");
+    expect(commands).toContain("<34393939> Tj"); // Native serial 4999
+    expect(commands).toContain("<534B5534393939> Tj"); // SKU4999
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 35000);
+
+it("evicts only the least recently used stencil when the glyph cache fills", async () => {
+  const glyphs = Array.from({ length: 129 }, (_, i) => String.fromCodePoint(0x4e00 + i));
+  // Refresh the oldest glyph before the 129th arrives. Only the second
+  // glyph should need another rasterization when both are used again.
+  const names = [...glyphs.slice(0, 128), glyphs[0], glyphs[128], glyphs[0], glyphs[1]];
+  const fillText = stubCanvas(8);
+  try {
+    await generateLabelPdf(names.map((productName, i) => ({ ...items[i], productName })), {
+      maxTotalLabels: names.length,
+    });
+    expect(fillText.mock.calls.map(([glyph]) => glyph)).toEqual([...glyphs, glyphs[1]]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
