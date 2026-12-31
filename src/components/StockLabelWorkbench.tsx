@@ -1,4 +1,5 @@
 "use client";
+import { sandboxApi } from "../lib/billingOrigin.mjs";
 import { Fragment, useState, useEffect, useRef } from "react";
 import {useAccess} from "../app/BillingAccount";
 import {
@@ -198,7 +199,7 @@ export default function StockLabelWorkbench() {
   const totals = [items.length, ...statuses.map((s) => counts[s]), queued];
   return (
     <>
-      {access&&<div role="status" style={{padding:12,background:"#e8f7ee",color:"#153e29"}}>Sandbox · {access.sku} active </div>}
+      {access&&<div role="status" style={{padding:12,background:"#e8f7ee",color:"#153e29"}}>{process.env.NEXT_PUBLIC_BILLING_ORIGIN === sandboxApi && "Sandbox · "}{access.sku} active </div>}
       <div className="intro">
         <div>
           <div className="flex items-center gap-3 flex-wrap">
