@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, StandardFonts, rgb, type PDFImage } from "pdf-lib";
+import { PDFDocument, PDFPage, StandardFonts, PDFName, type PDFImage } from "pdf-lib";
 import { encodeCode128B, validateCode128B } from "./code128";
 import { layout, today, fit, type LabelFormatId } from "./layout";
 import type { PoItem } from "./po-parser";
@@ -33,8 +33,8 @@ export async function generateLabelPdf(
   const doc = await PDFDocument.create();
   const sans = await doc.embedFont(StandardFonts.HelveticaBold),
     mono = await doc.embedFont(StandardFonts.Courier);
-  const color = rgb(17 / 255, 24 / 255, 39 / 255),
-    date = today();
+  const date = today();
+  let content = "";
   const cache = new Map<string, { image: PDFImage; w: number }>();
   const sheet = format === "avery-5160";
   let previousPage: PDFPage | undefined;
@@ -61,14 +61,16 @@ export async function generateLabelPdf(
     const max = width - 2 * pad;
     const { bars, totalModules } = encodeCode128B(item.barcode);
     const unit = max / totalModules;
-    for (const bar of bars)
-      page.drawRectangle({
-        x: x + pad + bar.x * unit,
-        y: y - bottom,
-        width: bar.width * unit,
-        height: bottom - top,
-        color,
-      });
+    if (!slot) {
+      page.node.setFontDictionary(PDFName.of("Sans"), sans.ref);
+      page.node.setFontDictionary(PDFName.of("Mono"), mono.ref);
+      content = "q 0.066667 0.094118 0.152941 rg\n";
+    }
+    // Paint the bars as one path in module coordinates. Only numbers and
+    // font-encoded hex strings enter the PDF drawing commands.
+    content += `q ${unit.toFixed(8)} 0 0 ${bottom - top} ${x + pad} ${y - bottom} cm\n`;
+    for (const bar of bars) content += `${bar.x} 0 ${bar.width} 1 re\n`;
+    content += "f Q\n";
     for (const { text, size, mono: isMono, y: offset } of lines) {
       const font = isMono ? mono : sans;
       if (/[^ -~\xa0-\xff]/.test(text) && typeof document !== "undefined") {
@@ -92,28 +94,27 @@ export async function generateLabelPdf(
             clipped.height = canvas.height;
             clipped.getContext("2d")!.drawImage(canvas, 0, 0);
             raster = { image: await doc.embedPng(clipped.toDataURL()), w };
+            await raster.image.embed();
             cache.set(key, raster);
           }
         }
         if (raster) {
-          page.drawImage(raster.image, {
-            x: x + (width - raster.w) / 2,
-            y: y - offset - size * 0.4,
-            width: raster.w,
-            height: size * 1.5,
-          });
+          const name = page.node.newXObject("Image", raster.image.ref);
+          content += `q ${raster.w} 0 0 ${size * 1.5} ${x + (width - raster.w) / 2} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
           continue;
         }
       }
       const measure = (s: string) => font.widthOfTextAtSize(s, size);
       const label = fit(text.replace(/[^ -~\xa0-\xff]/g, "?"), max, measure);
-      page.drawText(label, {
-        font,
-        size,
-        color,
-        x: x + (width - measure(label)) / 2,
-        y: y - offset,
-      });
+      const left = x + (width - measure(label)) / 2;
+      content += `BT /${isMono ? "Mono" : "Sans"} ${size} Tf ${left.toFixed(4)} ${y - offset} Td ${font.encodeText(label)} Tj ET\n`;
+    }
+    // Compress each finished page immediately. Keeping pdf-lib operators
+    // for thousands of distinct labels until save() exhausts browser memory.
+    if (!sheet || slot === 29 || i === batch.labels.length - 1) {
+      const stream = doc.context.flateStream(content + "Q\n");
+      page.node.addContentStream(doc.context.register(stream));
+      content = "";
     }
   }
   return {
