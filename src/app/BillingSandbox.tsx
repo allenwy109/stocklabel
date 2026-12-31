@@ -1,4 +1,6 @@
 "use client";
+import { sandboxApi } from "../lib/billingOrigin.mjs";
+import { buyerKey, currentReceipt, pollLiveReturn } from "../lib/liveCheckout";
 import { useEffect, useRef, useState } from "react";
 import {
   requireProject,
@@ -40,7 +42,8 @@ export default function BillingSandbox({
   product: string;
   origin: string;
 }) {
-  const api = process.env.NEXT_PUBLIC_BILLING_SANDBOX;
+  const api = process.env.NEXT_PUBLIC_BILLING_ORIGIN;
+  const sandbox = api === sandboxApi;
   const [show, setShow] = useState(false);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -70,6 +73,7 @@ export default function BillingSandbox({
     const controller = new AbortController();
     const { signal } = controller;
     async function checkPayment() {
+      if (!sandbox) return pollLiveReturn(product, info => call("order-status", info), () => signal.aborted, setNotice);
       const sku =
         sessionStorage.getItem(pendingKey) ??
         plans.find(([s]) =>
@@ -204,7 +208,7 @@ export default function BillingSandbox({
     }
   }
   async function checkout(pilot: string) {
-    const key = "billing:test:" + product + ":" + pilot;
+    const key = sandbox ? "billing:test:" + product + ":" + pilot : await buyerKey(product, pilot, email);
     let info = JSON.parse(sessionStorage.getItem(key) || "null");
     if (!info) {
       const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -237,11 +241,12 @@ export default function BillingSandbox({
         return;
       }
     }
-    const data = await call("checkout", { ...info, token });
+    const data = await call("checkout", sandbox ? { ...info, token } : { ...info, token, email });
     const url = new URL(data.url);
     if (data.id !== info.id || url.origin !== "https://checkout.stripe.com")
       throw Error("Invalid checkout.");
-    sessionStorage.setItem(pendingKey, pilot);
+    if (sandbox) sessionStorage.setItem(pendingKey, pilot);
+    else sessionStorage.setItem(currentReceipt(product), key);
     location.assign(url.href);
   }
   async function refresh(key: string) {
@@ -267,7 +272,7 @@ export default function BillingSandbox({
   return (
     <aside
       id="billing-account"
-      aria-label="Sandbox billing"
+      aria-label={sandbox ? "Sandbox billing" : "Billing"}
       style={{
         margin: "20px auto",
         maxWidth: 600,
@@ -279,7 +284,7 @@ export default function BillingSandbox({
       }}
     >
       <button type="button" aria-expanded={show} onClick={() => setShow(!show)}>
-        Purchases &amp; subscriptions · Sandbox
+        Purchases &amp; subscriptions{sandbox && " · Sandbox"}
       </button>
       {show && (
         <div style={{ display: "grid", gap: 12, paddingTop: 12 }}>
@@ -293,7 +298,7 @@ export default function BillingSandbox({
                     await call("account/request", { email });
                     setSent(true);
                     setNotice(
-                      "Check your test mailbox. Codes expire in 10 minutes.",
+                      sandbox ? "Check your test mailbox. Codes expire in 10 minutes." : "Check your email. Codes expire in 10 minutes.",
                     );
                     return;
                   }
@@ -347,7 +352,7 @@ export default function BillingSandbox({
                   disabled={busy}
                   onClick={() => run(() => checkout(sku))}
                 >
-                  Test {label} · US${(cents / 100).toFixed(2)}{" "}
+                  {sandbox && "Test "}{label} · US${(cents / 100).toFixed(2)}{" "}
                   {product === "stocklabel" ? "/ month" : "once"} + applicable tax
                 </button>
               ))}

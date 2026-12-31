@@ -1,7 +1,6 @@
-const hubHost = "billing-sandbox.aiotfy.com";
-
+import { billingOrigin, sandboxApi } from "./billingOrigin.mjs";
 export function isBillingOrigin(api?: string) {
-  return api === `https://${hubHost}`;
+  return !!billingOrigin(api);
 }
 
 export async function hubRequest(
@@ -50,7 +49,7 @@ export async function hubRequest(
     );
   }
   const value = await r.json();
-  if (value.sandbox !== true) throw Error("Invalid billing response.");
+  if (value.sandbox !== (api === sandboxApi)) throw Error("Invalid billing response.");
   return value;
 }
 

@@ -36,7 +36,7 @@ export const getBatch = () => batch;
 export function useAccess(initial: PoItem[]) {
   const access = useSyncExternalStore(subscribe, getAccess, () => null);
   useEffect(() => {
-    if (!process.env.NEXT_PUBLIC_BILLING_SANDBOX) return;
+    if (!process.env.NEXT_PUBLIC_BILLING_ORIGIN) return;
     selectBatch(initial);
     return () => {
       selectBatch([], true);
@@ -84,7 +84,7 @@ export function selectBatch(items: PoItem[], unloading = false) {
     return false;
   batch = next;
   project = "";
-  if (process.env.NEXT_PUBLIC_BILLING_SANDBOX) void saveProject(next);
+  if (process.env.NEXT_PUBLIC_BILLING_ORIGIN) void saveProject(next);
   if (access) {
     publish(null);
     if (!unloading) access.chooseWorkspace();

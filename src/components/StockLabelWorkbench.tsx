@@ -139,7 +139,7 @@ export default function StockLabelWorkbench() {
     .map((l, i) => ({ ...l, i }))
     .filter((l) => filter === "All" || filter === l.status || editing === l.i);
   function replace(next: PoItem[], name: string) {
-    if (process.env.NEXT_PUBLIC_BILLING_SANDBOX && !selectBatch(next)) return;
+    if (process.env.NEXT_PUBLIC_BILLING_ORIGIN && !selectBatch(next)) return;
     setItems(next);
     setSource(name);
     setFilter("All");

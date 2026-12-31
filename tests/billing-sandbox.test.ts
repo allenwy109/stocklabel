@@ -36,13 +36,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it("sends requests only to the exact sandbox origin", async () => {
+it("sends requests only to the allowed billing origins", async () => {
   const fetch = vi.fn();
   vi.stubGlobal("fetch", fetch);
   expect(isBillingOrigin(hub)).toBe(true);
   for (const url of [
     undefined,
-    "https://billing.aiotfy.com",
+    "https://billing.aiotfy.com/",
     "https://sub.billing-sandbox.aiotfy.com",
     hub + "/",
     hub + ":443",
@@ -87,7 +87,7 @@ it("keeps a reloaded PO and requires consent and workspace selection to switch b
 });
 
 it("requires the current PO digest in session storage for activation", async () => {
-  vi.stubEnv("NEXT_PUBLIC_BILLING_SANDBOX", hub);
+  vi.stubEnv("NEXT_PUBLIC_BILLING_ORIGIN", hub);
   const data = new Map<string, string>();
   vi.stubGlobal("sessionStorage", {
     getItem: (key: string) => data.get(key) ?? null,
@@ -175,8 +175,8 @@ it("offers plans only after verification and sends the token only on checkout", 
   expect(signedOut).toContain("Verify your email to check out");
   expect(signedOut).not.toContain("checkout(sku)");
   expect(signedIn).toContain("checkout(sku)");
-  expect(source).toContain('call("checkout", { ...info, token })');
-  expect(source.match(/call\("order-status", info\)/g)).toHaveLength(2);
+  expect(source).toContain('call("checkout", sandbox ? { ...info, token } : { ...info, token, email })');
+  expect(source.match(/call\("order-status", info\)/g)).toHaveLength(3);
 });
 
 it.each([
