@@ -88,19 +88,24 @@ export async function generateLabelPdf(
         if (ctx) {
           const surface = ctx;
           surface.font = "bold " + size + "px sans-serif";
-          // Keep Latin runs in the PDF font so numbered CJK names share
-          // their images. Leave shaped scripts and bidi text intact.
-          const simple = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul} -~]+$/u.test(text);
+          // Split only unshaped, left-to-right lines. Keep punctuation in
+          // its original width, but fold compatibility digits (e.g. １２)
+          // so a changing serial never becomes part of a CJK stencil.
+          const simple = /^[ -~\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}]+$/u.test(text)
+            && !/[\p{C}\p{M}]/u.test(text);
+          const printable = simple
+            ? text.replace(/[\p{Nd}Ａ-Ｚａ-ｚ]+/gu, run => run.normalize("NFKC"))
+            : text;
           const runs = (value: string) => simple
-            ? value.match(/[ -~]+|[^ -~]+/g) ?? []
+            ? value.match(/[ -~\xa0-\xff]+|[^ -~\xa0-\xff]+/g) ?? []
             : [value];
-          const vector = (run: string) => simple && /^[ -~]+$/.test(run);
+          const vector = (run: string) => simple && /^[ -~\xa0-\xff]+$/.test(run);
           const cacheKey = (run: string) => JSON.stringify([size, run]);
           const runWidth = (run: string) => vector(run)
             ? font.widthOfTextAtSize(run, size)
             : cache.get(cacheKey(run))?.width ?? Math.ceil(surface.measureText(run).width) + 2;
           const measure = (value: string) => runs(value).reduce((sum, run) => sum + runWidth(run), 0);
-          const label = fit(text, max, measure);
+          const label = fit(printable, max, measure);
           let left = x + (width - measure(label)) / 2;
           for (const run of runs(label)) {
             const w = runWidth(run);

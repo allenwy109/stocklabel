@@ -101,3 +101,49 @@ it("shares the Chinese stencil and preserves distinct 4x6 serials across 5,000 l
     vi.unstubAllGlobals();
   }
 }, 35000);
+
+it("reuses CJK runs around serials across punctuation, widths and positions", async () => {
+  const names = [
+    "商品编号：#", "商品，编号。#", "蓝色陶瓷咖啡杯（大号）#", "【商品编号】#",
+    "商品、编号；#", "#（大号）", "品番「#」", "茶杯【#】蓝色", "咖啡杯・#",
+    "Café 商品：#／红", "ＡＢＣ商品＃#！", "商品编号：#".normalize("NFKC"),
+    "商品编号：＃#", "品番：﹙#﹚", "商品#号", "特价　#",
+  ];
+  const fillText = vi.fn();
+  const context = {
+    scale: vi.fn(), clearRect: vi.fn(), fillText,
+    measureText: (text: string) => ({ width: Array.from(text).length * 18 }),
+    getImageData: (_x: number, _y: number, w: number, h: number) =>
+      ({ data: new Uint8ClampedArray(w * h * 4) }),
+  };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => context }) });
+  try {
+    const labels = items.map((item, i) => {
+      const serial = String(1000 + i);
+      // Cycle the same templates through ASCII and full-width serials.
+      const digits = Math.floor(i / names.length) % 2
+        ? serial.replace(/./g, digit => String.fromCharCode(digit.charCodeAt(0) + 0xfee0))
+        : serial;
+      return { ...item, productName: names[i % names.length].replace("#", digits) };
+    });
+    const before = process.resourceUsage().maxRSS;
+    const result = await generateLabelPdf(labels, { format: "thermal-4x6", maxTotalLabels: 5000 });
+    const pdf = await PDFDocument.load(result.pdfBytes);
+    const runs = fillText.mock.calls.map(([run]) => run);
+    expect(runs).toContain("蓝色陶瓷咖啡杯（大号）");
+    expect(runs).toContain("商品编号：");
+    expect(runs.length).toBe(new Set(runs).size);
+    expect(runs.length).toBeLessThanOrEqual(names.length * 2);
+    for (const i of [...Array.from({ length: names.length * 2 }, (_, i) => i), 4999]) {
+      const contents = pdf.getPage(i).node.Contents() as PDFArray;
+      const commands = inflateSync(contents.lookup(0, PDFRawStream).contents).toString("ascii");
+      const serial = Buffer.from(String(1000 + i)).toString("hex");
+      expect(commands).toContain(" Do Q");
+      expect(commands).toMatch(new RegExp(`<[A-F0-9]*${serial}> Tj`));
+    }
+    expect(result.pdfBytes.length).toBeLessThan(10 * 1024 ** 2);
+    expect(process.resourceUsage().maxRSS - before).toBeLessThan(384 * 1024);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 35000);
