@@ -25,7 +25,7 @@ import {
 import { parsePoFile, SAMPLE_PO_ITEMS, type PoItem } from "@/lib/po-parser";
 import { statuses, computeBatchSummary, MAX_PDF_LABELS } from "@/lib/variance";
 import { validateCode128B, encodeCode128B } from "@/lib/code128";
-import { formats, layout, fit, today, type LabelFormatId } from "@/lib/layout";
+import { formats, layout, fit, graphemes, today, type LabelFormatId } from "@/lib/layout";
 import { download, exportVarianceCsv, cleanText } from "@/lib/csv-export";
 import { ScrollTable } from "./ScrollTable";
 
@@ -68,7 +68,7 @@ function Preview({
             fontWeight={l.mono ? 400 : 700}
           >
             {fit(l.text, width - pad * 2, (s) =>
-              Array.from(s).reduce(
+              graphemes(s).reduce(
                 (n, c) =>
                   n +
                   l.size *

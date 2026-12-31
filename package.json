@@ -20,6 +20,7 @@
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "0.1.100",
     "@types/node": "22",
     "@types/react": "19",
     "@types/react-dom": "19",

@@ -66,9 +66,16 @@ export function layout(
     pad: large ? 14 : 5,
   };
 }
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+export function graphemes(text: string) {
+  return Array.from(segmenter.segment(text.normalize("NFC")), part => part.segment);
+}
+
 export function fit(text: string, max: number, measure: (s: string) => number) {
+  text = text.normalize("NFC");
   if (measure(text) <= max) return text;
-  const chars = Array.from(text);
+  const chars = graphemes(text);
   let low = 0,
     high = chars.length;
   while (high - low > 1) {

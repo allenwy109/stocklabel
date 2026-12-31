@@ -1,6 +1,6 @@
 import { PDFDocument, PDFPage, StandardFonts, PDFName, type PDFRef } from "pdf-lib";
 import { encodeCode128B, validateCode128B } from "./code128";
-import { layout, today, fit, type LabelFormatId } from "./layout";
+import { layout, today, fit, graphemes, type LabelFormatId } from "./layout";
 import type { PoItem } from "./po-parser";
 import { expandLabelsForPrint, MAX_PDF_LABELS } from "./variance";
 export type { LabelFormatId };
@@ -35,7 +35,9 @@ export async function generateLabelPdf(
     mono = await doc.embedFont(StandardFonts.Courier);
   const date = today();
   let content = "";
-  const cache = new Map<string, { ref: PDFRef; advance: number }>();
+  // Pages retain their compressed stencils until save. Index each one for
+  // the entire batch so a recurring run never allocates a second PDF object.
+  const stencils = new Map<string, { ref: PDFRef; width: number }>();
   let ctx: CanvasRenderingContext2D | null = null;
   const sheet = format === "avery-5160";
   let previousPage: PDFPage | undefined;
@@ -88,47 +90,35 @@ export async function generateLabelPdf(
         if (ctx) {
           const surface = ctx;
           surface.font = "bold " + size + "px sans-serif";
-          // Split only unshaped, left-to-right lines. Keep punctuation in
-          // its original width, but fold compatibility digits (e.g. １２)
-          // so a changing serial never becomes part of a CJK stencil.
-          const simple = /^[ -~\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}]+$/u.test(text)
-            && !/[\p{C}\p{M}]/u.test(text);
-          const printable = simple
-            ? text.replace(/[\p{Nd}Ａ-Ｚａ-ｚ]+/gu, run => run.normalize("NFKC"))
-            : text;
-          const runs = (value: string) => simple
-            ? value.match(/[ -~\xa0-\xff]+|./gu) ?? []
-            : [value];
-          const vector = (run: string) => simple && /^[ -~\xa0-\xff]+$/.test(run);
-          const cacheKey = (run: string) => JSON.stringify([size, run]);
-          const runWidth = (run: string) => vector(run)
-            ? font.widthOfTextAtSize(run, size)
-            : cache.get(cacheKey(run))?.advance ?? surface.measureText(run).width;
-          const measure = (value: string) => runs(value).reduce((sum, run) => sum + runWidth(run), 0);
-          const label = fit(printable, max, measure);
-          let left = x + (width - measure(label)) / 2;
-          for (const run of runs(label)) {
+          const { printable, runs, vector } = textRuns(text);
+          const key = (run: string) => size + ":" + run;
+          const widths = new Map<string, number>();
+          const runWidth = (run: string) => {
+            const known = widths.get(run);
+            if (known !== undefined) return known;
+            const w = vector(run)
+              ? font.widthOfTextAtSize(run, size)
+              : stencils.get(key(run))?.width ?? Math.ceil(surface.measureText(run).width) + 2;
+            widths.set(run, w);
+            return w;
+          };
+          const measure = (parts: string[]) => parts.reduce((sum, run) => sum + runWidth(run), 0);
+          const parts = runs(fit(printable, max, value => measure(runs(value))));
+          let left = x + (width - measure(parts)) / 2;
+          for (const run of parts) {
             const w = runWidth(run);
             if (vector(run)) {
               content += drawText(run, left);
             } else {
-              const key = cacheKey(run);
-              // The stencil has a point of ink clearance on either side.
-              // Advance by the measured width only, even for punctuation.
-              const imageWidth = Math.ceil(w) + 2;
-              let glyph = cache.get(key);
-              if (glyph) {
-                cache.delete(key); // Reinsert as most recently used.
-              } else {
-                const ref = embedStencil(doc, surface, run, size, imageWidth, scale);
-                glyph = { ref, advance: w };
-                if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+              let stencil = stencils.get(key(run));
+              if (!stencil) {
+                const ref = embedStencil(doc, surface, run, size, w, scale);
+                stencil = { ref, width: w };
+                stencils.set(key(run), stencil);
               }
-              cache.set(key, glyph);
-              // Repeated glyphs share one resource entry per page.
-              const name = PDFName.of("G" + glyph.ref.objectNumber);
-              page.node.setXObject(name, glyph.ref);
-              content += `q ${imageWidth} 0 0 ${size * 1.5} ${(left - 1).toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
+              const name = PDFName.of("G" + stencil.ref.objectNumber);
+              page.node.setXObject(name, stencil.ref);
+              content += `q ${w} 0 0 ${size * 1.5} ${left.toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
             }
             left += w;
           }
@@ -136,7 +126,9 @@ export async function generateLabelPdf(
         }
       }
       const measure = (s: string) => font.widthOfTextAtSize(s, size);
-      const label = fit(text.replace(/[^ -~\xa0-\xff]/g, "?"), max, measure);
+      const label = fit(/[^ -~\xa0-\xff]/.test(text)
+        ? graphemes(text).map(c => /^[ -~\xa0-\xff]+$/.test(c) ? c : "?").join("")
+        : text, max, measure);
       const left = x + (width - measure(label)) / 2;
       content += drawText(label, left);
     }
@@ -158,6 +150,34 @@ export async function generateLabelPdf(
   };
 }
 
+// Retain the original font choice for combining text. Only switch between
+// PDF and canvas fonts at cluster boundaries, shaping each run as a unit.
+function textRuns(text: string) {
+  const simple = /^[ -~\p{Script=Latin}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}]+$/u.test(text)
+    && !/[\p{C}\p{M}]/u.test(text);
+  const printable = simple
+    ? text.replace(/[\p{Nd}Ａ-Ｚａ-ｚ]+/gu, run => run.normalize("NFKC"))
+    : text;
+  const vector = (run: string) => simple && /^[ -~\xa0-\xff]+$/.test(run);
+  // Chrome can select a different fallback font for jamo. Fit by NFC
+  // clusters, but pass original decomposed syllables to the canvas shaper.
+  const jamo = /[\u1100-\u11ff]/u.test(text) && text === text.normalize("NFD");
+  const runs = (value: string) => {
+    if (!simple) return [value];
+    const result: string[] = [];
+    let previous: boolean | undefined;
+    for (const cluster of graphemes(value)) {
+      const part = jamo && /[가-힣]/u.test(cluster) ? cluster.normalize("NFD") : cluster;
+      const isVector = vector(part);
+      if (isVector === previous) result[result.length - 1] += part;
+      else result.push(part);
+      previous = isVector;
+    }
+    return result;
+  };
+  return { printable, runs, vector };
+}
+
 // A 288 dpi stencil uses the current ink color and needs no RGB or alpha stream.
 function embedStencil(
   doc: PDFDocument, ctx: CanvasRenderingContext2D, text: string,
@@ -167,11 +187,17 @@ function embedStencil(
   ctx.fillText(text, 1, size * 1.1);
   const pixels = width * scale;
   const rows = size * 1.5 * scale;
-  const { data } = ctx.getImageData(0, 0, pixels, rows);
+  // Native canvases can expose their backing pixels. Read those in place
+  // to avoid allocating an unmanaged ImageData copy for every distinct run.
+  const canvas = ctx.canvas as HTMLCanvasElement & { data?: () => Uint8Array };
+  const backing = canvas?.data?.();
+  const data = backing ?? ctx.getImageData(0, 0, pixels, rows).data;
+  const rowBytes = 4 * (backing ? canvas.width : pixels);
   // PDF stencil rows are byte-aligned, most significant bit first.
   const stride = Math.ceil(pixels / 8);
   const mask = new Uint8Array(stride * rows);
-  for (let row = 0, alpha = 3; row < rows; row++) {
+  for (let row = 0; row < rows; row++) {
+    let alpha = row * rowBytes + 3;
     for (let col = 0; col < pixels; col++, alpha += 4) {
       if (data[alpha] >= 128)
         mask[row * stride + (col >> 3)] |= 128 >> (col & 7);
