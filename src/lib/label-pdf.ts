@@ -4,6 +4,11 @@ import { layout, today, fit, graphemes, type LabelFormatId } from "./layout";
 import type { PoItem } from "./po-parser";
 import { expandLabelsForPrint, MAX_PDF_LABELS } from "./variance";
 export type { LabelFormatId };
+
+type LayerCache = Map<string, { mask: Uint8Array; ref: PDFRef }>;
+const MAX_LAYERS = 512;
+const MAX_STENCILS = 2048;
+
 export async function generateLabelPdf(
   items: PoItem[],
   {
@@ -33,15 +38,23 @@ export async function generateLabelPdf(
   const doc = await PDFDocument.create();
   const sans = await doc.embedFont(StandardFonts.HelveticaBold),
     mono = await doc.embedFont(StandardFonts.Courier);
+  // All pages use the same fonts. Attach only the resources we draw,
+  // avoiding per-page copies of fonts and empty annotation/state dictionaries.
+  const fonts = doc.context.register(doc.context.obj({ Sans: sans.ref, Mono: mono.ref }));
+  let images = doc.context.obj({});
   const date = today();
   let content = "";
-  // Pages retain their compressed stencils until save. Index each one for
-  // the entire batch so a recurring run never allocates a second PDF object.
-  const stencils = new Map<string, { ref: PDFRef; width: number }>();
+  // Bound the lookup index separately from resources retained by PDF pages.
+  const layers: LayerCache = new Map();
+  const stencils = new Map<string, { refs: PDFRef[]; width: number }>();
   let ctx: CanvasRenderingContext2D | null = null;
   const sheet = format === "avery-5160";
   let previousPage: PDFPage | undefined;
   for (const [i, item] of batch.labels.entries()) {
+    // Yield between groups of labels so the browser can release transient
+    // canvas and text shaping resources during large batches.
+    if (typeof window !== "undefined" && ctx && i % 64 === 0)
+      await new Promise(resolve => setTimeout(resolve, 0));
     // Consecutive copies of one PO line can share the finished content stream.
     if (!sheet && previousPage && item === batch.labels[i - 1]) {
       const node = previousPage.node.clone();
@@ -65,8 +78,8 @@ export async function generateLabelPdf(
     const { bars, totalModules } = encodeCode128B(item.barcode);
     const unit = max / totalModules;
     if (!slot) {
-      page.node.setFontDictionary(PDFName.of("Sans"), sans.ref);
-      page.node.setFontDictionary(PDFName.of("Mono"), mono.ref);
+      images = doc.context.obj({});
+      page.node.set(PDFName.Resources, doc.context.obj({ Font: fonts, XObject: images }));
       content = "q 0.066667 0.094118 0.152941 rg\n";
     }
     // Paint the bars as one path in module coordinates. Only numbers and
@@ -90,7 +103,7 @@ export async function generateLabelPdf(
         if (ctx) {
           const surface = ctx;
           surface.font = "bold " + size + "px sans-serif";
-          const { printable, runs, vector } = textRuns(text);
+          const { printable, runs, vector, jamo } = textRuns(text);
           const key = (run: string) => size + ":" + run;
           const widths = new Map<string, number>();
           const runWidth = (run: string) => {
@@ -103,7 +116,7 @@ export async function generateLabelPdf(
             return w;
           };
           const measure = (parts: string[]) => parts.reduce((sum, run) => sum + runWidth(run), 0);
-          const parts = runs(fit(printable, max, value => measure(runs(value))));
+          const parts = runs(fit(printable, max, value => measure(runs(value)), jamo));
           let left = x + (width - measure(parts)) / 2;
           for (const run of parts) {
             const w = runWidth(run);
@@ -112,13 +125,15 @@ export async function generateLabelPdf(
             } else {
               let stencil = stencils.get(key(run));
               if (!stencil) {
-                const ref = embedStencil(doc, surface, run, size, w, scale);
-                stencil = { ref, width: w };
-                stencils.set(key(run), stencil);
+                const refs = embedStencil(doc, surface, run, size, w, scale, layers);
+                stencil = { refs, width: w };
+                if (stencils.size < MAX_STENCILS) stencils.set(key(run), stencil);
               }
-              const name = PDFName.of("G" + stencil.ref.objectNumber);
-              page.node.setXObject(name, stencil.ref);
-              content += `q ${w} 0 0 ${size * 1.5} ${left.toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
+              for (const ref of stencil.refs) {
+                const name = PDFName.of("G" + ref.objectNumber);
+                images.set(name, ref);
+                content += `q ${w} 0 0 ${size * 1.5} ${left.toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
+              }
             }
             left += w;
           }
@@ -136,7 +151,7 @@ export async function generateLabelPdf(
     // for thousands of distinct labels until save() exhausts browser memory.
     if (!sheet || slot === 29 || i === batch.labels.length - 1) {
       const stream = doc.context.flateStream(content + "Q\n");
-      page.node.addContentStream(doc.context.register(stream));
+      page.node.set(PDFName.Contents, doc.context.obj([doc.context.register(stream)]));
       content = "";
     }
   }
@@ -159,15 +174,14 @@ function textRuns(text: string) {
     ? text.replace(/[\p{Nd}Ａ-Ｚａ-ｚ]+/gu, run => run.normalize("NFKC"))
     : text;
   const vector = (run: string) => simple && /^[ -~\xa0-\xff]+$/.test(run);
-  // Chrome can select a different fallback font for jamo. Fit by NFC
-  // clusters, but pass original decomposed syllables to the canvas shaper.
-  const jamo = /[\u1100-\u11ff]/u.test(text) && text === text.normalize("NFD");
+  // Chrome can select a different fallback font for jamo. Preserve the
+  // original form even on lines mixing precomposed and decomposed syllables.
+  const jamo = /[\u1100-\u11ff]/u.test(text);
   const runs = (value: string) => {
     if (!simple) return [value];
     const result: string[] = [];
     let previous: boolean | undefined;
-    for (const cluster of graphemes(value)) {
-      const part = jamo && /[가-힣]/u.test(cluster) ? cluster.normalize("NFD") : cluster;
+    for (const part of graphemes(value, true)) {
       const isVector = vector(part);
       if (isVector === previous) result[result.length - 1] += part;
       else result.push(part);
@@ -175,13 +189,14 @@ function textRuns(text: string) {
     }
     return result;
   };
-  return { printable, runs, vector };
+  return { printable, runs, vector, jamo };
 }
 
 // A 288 dpi stencil uses the current ink color and needs no RGB or alpha stream.
 function embedStencil(
   doc: PDFDocument, ctx: CanvasRenderingContext2D, text: string,
   size: number, width: number, scale: number,
+  layers: LayerCache,
 ) {
   ctx.clearRect(0, 0, width, size * 1.5);
   ctx.fillText(text, 1, size * 1.1);
@@ -195,16 +210,62 @@ function embedStencil(
   const rowBytes = 4 * (backing ? canvas.width : pixels);
   // PDF stencil rows are byte-aligned, most significant bit first.
   const stride = Math.ceil(pixels / 8);
-  const mask = new Uint8Array(stride * rows);
-  for (let row = 0; row < rows; row++) {
-    let alpha = row * rowBytes + 3;
-    for (let col = 0; col < pixels; col++, alpha += 4) {
-      if (data[alpha] >= 128)
-        mask[row * stride + (col >> 3)] |= 128 >> (col & 7);
-    }
-  }
-  return doc.context.register(doc.context.flateStream(mask, {
+  const embed = (bits: Uint8Array) => doc.context.register(doc.context.flateStream(bits, {
     Type: "XObject", Subtype: "Image", Width: pixels, Height: rows,
     ImageMask: true, BitsPerComponent: 1, Decode: [1, 0],
   }));
+
+  // Complex scripts must be shaped as a whole. For serial-prefixed runs
+  // reuse the printed digits and suffix only after comparing their pixels.
+  // Keep every layer on the original sampling grid, separating groups at
+  // blank columns so downsampling never introduces a seam through the ink.
+  // Pair nearby ink groups to share changing serials without making a PDF
+  // object per digit. Limit each run to four pairs plus the remaining text.
+  const digits = text.match(/^\d{3,8}/)?.[0].length ?? 0;
+  const split = digits >= 3 && width >= size * 10 && layers.size < MAX_LAYERS;
+  const refs: PDFRef[] = [];
+  let mask = new Uint8Array(stride * rows);
+  let hash = 0;
+  function saveLayer() {
+    if (!split) {
+      refs.push(embed(mask));
+      return;
+    }
+    const key = pixels + ":" + rows + ":" + hash;
+    const known = layers.get(key);
+    if (known && known.mask.every((byte, i) => byte === mask[i])) {
+      refs.push(known.ref);
+    } else {
+      const ref = embed(mask);
+      refs.push(ref);
+      if (layers.size < MAX_LAYERS) layers.set(key, { mask, ref });
+    }
+  }
+  let groups = 0;
+  let gap = 3;
+  for (let col = 0; col < pixels; col++) {
+    let ink = false;
+    let alpha = col * 4 + 3;
+    for (let row = 0; row < rows; row++, alpha += rowBytes) {
+      if (data[alpha] >= 128) {
+        const index = row * stride + (col >> 3);
+        mask[index] |= 128 >> (col & 7);
+        if (split) hash = (Math.imul(hash, 31) + row * pixels + col) | 0;
+        ink = true;
+      }
+    }
+    if (split && groups < digits) {
+      if (ink) gap = 0;
+      else if (++gap === 3) {
+        groups++;
+        if (groups % 2 === 0 || groups === digits) {
+          saveLayer();
+          mask = new Uint8Array(stride * rows);
+          hash = 0;
+        }
+      }
+    }
+  }
+  if (!refs.length || mask.some(Boolean)) saveLayer();
+  return refs;
 }

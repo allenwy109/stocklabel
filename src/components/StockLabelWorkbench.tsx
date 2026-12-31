@@ -39,7 +39,11 @@ function Preview({
   details: boolean;
 }) {
   const [date, set] = useState("");
-  useEffect(() => set(today()), []);
+  const [context, setContext] = useState<CanvasRenderingContext2D | null>(null);
+  useEffect(() => {
+    set(today());
+    setContext(document.createElement("canvas").getContext("2d"));
+  }, []);
   if (!item) return <div className="stage">No printable labels queued</div>;
   const { width, height, pad, top, bottom, lines } = layout(
     item,
@@ -57,33 +61,32 @@ function Preview({
         viewBox={`0 0 ${width} ${height}`}
         fill="#111827"
       >
-        {lines.map((l, i) => (
-          <text
-            key={i}
-            x={width / 2}
-            y={l.y}
-            textAnchor="middle"
-            fontSize={l.size}
-            fontFamily={l.mono ? "monospace" : "Arial, sans-serif"}
-            fontWeight={l.mono ? 400 : 700}
-          >
-            {fit(l.text, width - pad * 2, (s) =>
-              graphemes(s).reduce(
-                (n, c) =>
-                  n +
-                  l.size *
-                    (c.charCodeAt(0) > 255
-                      ? 1
-                      : l.mono
-                        ? 0.61
-                        : /[MW]/.test(c)
-                          ? 0.96
-                          : 0.63),
-                0,
-              ),
-            )}
-          </text>
-        ))}
+        {lines.map((l, i) => {
+          const family = l.mono ? "monospace" : "Arial, sans-serif";
+          const weight = l.mono ? 400 : 700;
+          if (context) context.font = `${weight} ${l.size}px ${family}`;
+          const measure = (value: string) =>
+            context?.measureText(value).width ??
+            graphemes(value).reduce((sum, cluster) => {
+              const em = /^[ -~]$/.test(cluster)
+                ? l.mono ? 0.61 : /[MW]/.test(cluster) ? 0.96 : 0.63
+                : /\p{Emoji_Presentation}|\uFE0F/u.test(cluster) ? 1.5 : 1;
+              return sum + em * l.size;
+            }, 0);
+          return (
+            <text
+              key={i}
+              x={width / 2}
+              y={l.y}
+              textAnchor="middle"
+              fontSize={l.size}
+              fontFamily={family}
+              fontWeight={weight}
+            >
+              {fit(l.text, width - pad * 2, measure)}
+            </text>
+          );
+        })}
         {bars.map((b) => (
           <rect
             key={b.x}

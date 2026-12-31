@@ -236,3 +236,32 @@ it("embeds 1,200 distinct Han runs just once across 5,000 real 4x6 labels", asyn
     vi.unstubAllGlobals();
   }
 }, 35000);
+
+it("fits 5,000 different serial-prefixed mixed-script names in one 4x6 PDF", async ({ skip }) => {
+  const labels = items.map((item, i) => ({
+    ...item,
+    productName: String(i).padStart(4, "0") + "春夏ガラス한글Cafe\u0301👍🏽👩‍💻" +
+      "高级布料한국カナA\u0301".repeat(5) + i,
+  }));
+  const before = process.resourceUsage().maxRSS;
+  if (!await realCanvas()) {
+    skip("Native canvas or Noto Sans CJK unavailable");
+  }
+  try {
+    const result = await generateLabelPdf(labels, { format: "thermal-4x6", maxTotalLabels: 5000 });
+    const pdf = await PDFDocument.load(result.pdfBytes);
+    expect(pdf.getPageCount()).toBe(5000);
+    expect(result.labelCount).toBe(5000);
+    expect(result.pdfBytes.length).toBeLessThan(10 * 1024 ** 2);
+    expect(process.resourceUsage().maxRSS - before).toBeLessThan(384 * 1024);
+    const images = (index: number) => {
+      const contents = pdf.getPage(index).node.Contents() as PDFArray;
+      return inflateSync(contents.lookup(0, PDFRawStream).contents)
+        .toString("ascii").match(/\/G\d+ Do/g);
+    };
+    expect(images(0)).toBeTruthy();
+    expect(images(0)).not.toEqual(images(4999));
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 60000);

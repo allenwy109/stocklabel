@@ -1,3 +1,4 @@
+import { collectGraphemes } from "unicode-segmenter/grapheme";
 import type { PoItem } from "./po-parser";
 import { cleanText } from "./csv-export";
 export const formats = {
@@ -66,16 +67,19 @@ export function layout(
     pad: large ? 14 : 5,
   };
 }
-const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+let segmenter: Intl.Segmenter | undefined;
 
-export function graphemes(text: string) {
-  return Array.from(segmenter.segment(text.normalize("NFC")), part => part.segment);
+export function graphemes(text: string, preserveForm = false) {
+  if (!preserveForm) text = text.normalize("NFC");
+  if (typeof Intl.Segmenter !== "function") return collectGraphemes(text);
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return Array.from(segmenter.segment(text), part => part.segment);
 }
 
-export function fit(text: string, max: number, measure: (s: string) => number) {
-  text = text.normalize("NFC");
+export function fit(text: string, max: number, measure: (s: string) => number, preserveForm = false) {
+  if (!preserveForm) text = text.normalize("NFC");
   if (measure(text) <= max) return text;
-  const chars = graphemes(text);
+  const chars = graphemes(text, true);
   let low = 0,
     high = chars.length;
   while (high - low > 1) {
