@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, StandardFonts, PDFName, type PDFImage } from "pdf-lib";
+import { PDFDocument, PDFPage, StandardFonts, PDFName, type PDFRef } from "pdf-lib";
 import { encodeCode128B, validateCode128B } from "./code128";
 import { layout, today, fit, type LabelFormatId } from "./layout";
 import type { PoItem } from "./po-parser";
@@ -35,7 +35,8 @@ export async function generateLabelPdf(
     mono = await doc.embedFont(StandardFonts.Courier);
   const date = today();
   let content = "";
-  const cache = new Map<string, { image: PDFImage; w: number }>();
+  const cache = new Map<string, { ref: PDFRef; width: number }>();
+  let ctx: CanvasRenderingContext2D | null = null;
   const sheet = format === "avery-5160";
   let previousPage: PDFPage | undefined;
   for (const [i, item] of batch.labels.entries()) {
@@ -73,41 +74,58 @@ export async function generateLabelPdf(
     content += "f Q\n";
     for (const { text, size, mono: isMono, y: offset } of lines) {
       const font = isMono ? mono : sans;
+      const drawText = (label: string, left: number) =>
+        `BT /${isMono ? "Mono" : "Sans"} ${size} Tf ${left.toFixed(4)} ${y - offset} Td ${font.encodeText(label)} Tj ET\n`;
       if (/[^ -~\xa0-\xff]/.test(text) && typeof document !== "undefined") {
-        const key = JSON.stringify([size, text, isMono]);
-        let raster = cache.get(key);
-        if (!raster) {
+        const scale = 4;
+        if (!ctx) {
           const canvas = document.createElement("canvas");
-          canvas.width = max * 6;
-          canvas.height = size * 9;
-          const ctx = canvas.getContext("2d");
-          if (ctx) {
-            ctx.scale(6, 6);
-            ctx.font = "bold " + size + "px sans-serif";
-            ctx.fillStyle = "#111827";
-            const measure = (s: string) => ctx.measureText(s).width;
-            const label = fit(text, max - 2, measure);
-            ctx.fillText(label, 1, size * 1.1);
-            const w = Math.min(max, Math.ceil(measure(label)) + 2);
-            const clipped = document.createElement("canvas");
-            clipped.width = w * 6;
-            clipped.height = canvas.height;
-            clipped.getContext("2d")!.drawImage(canvas, 0, 0);
-            raster = { image: await doc.embedPng(clipped.toDataURL()), w };
-            await raster.image.embed();
-            cache.set(key, raster);
-          }
+          canvas.width = max * scale;
+          canvas.height = Math.max(...lines.map(line => line.size)) * 1.5 * scale;
+          ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx?.scale(scale, scale);
         }
-        if (raster) {
-          const name = page.node.newXObject("Image", raster.image.ref);
-          content += `q ${raster.w} 0 0 ${size * 1.5} ${x + (width - raster.w) / 2} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
+        if (ctx) {
+          const surface = ctx;
+          surface.font = "bold " + size + "px sans-serif";
+          // Keep Latin runs in the PDF font so numbered CJK names share
+          // their images. Leave shaped scripts and bidi text intact.
+          const simple = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul} -~]+$/u.test(text);
+          const runs = (value: string) => simple
+            ? value.match(/[ -~]+|[^ -~]+/g) ?? []
+            : [value];
+          const vector = (run: string) => simple && /^[ -~]+$/.test(run);
+          const cacheKey = (run: string) => JSON.stringify([size, run]);
+          const runWidth = (run: string) => vector(run)
+            ? font.widthOfTextAtSize(run, size)
+            : cache.get(cacheKey(run))?.width ?? Math.ceil(surface.measureText(run).width) + 2;
+          const measure = (value: string) => runs(value).reduce((sum, run) => sum + runWidth(run), 0);
+          const label = fit(text, max, measure);
+          let left = x + (width - measure(label)) / 2;
+          for (const run of runs(label)) {
+            const w = runWidth(run);
+            if (vector(run)) {
+              content += drawText(run, left);
+            } else {
+              const key = cacheKey(run);
+              let ref = cache.get(key)?.ref;
+              if (!ref) {
+                ref = embedStencil(doc, surface, run, size, w, scale);
+                if (cache.size >= 128) cache.clear();
+                cache.set(key, { ref, width: w });
+              }
+              const name = page.node.newXObject("Image", ref);
+              content += `q ${w} 0 0 ${size * 1.5} ${left.toFixed(4)} ${y - offset - size * 0.4} cm ${name} Do Q\n`;
+            }
+            left += w;
+          }
           continue;
         }
       }
       const measure = (s: string) => font.widthOfTextAtSize(s, size);
       const label = fit(text.replace(/[^ -~\xa0-\xff]/g, "?"), max, measure);
       const left = x + (width - measure(label)) / 2;
-      content += `BT /${isMono ? "Mono" : "Sans"} ${size} Tf ${left.toFixed(4)} ${y - offset} Td ${font.encodeText(label)} Tj ET\n`;
+      content += drawText(label, left);
     }
     // Compress each finished page immediately. Keeping pdf-lib operators
     // for thousands of distinct labels until save() exhausts browser memory.
@@ -125,4 +143,29 @@ export async function generateLabelPdf(
     truncatedByFreeLimit: batch.truncatedByBatchLimit,
     skippedInvalidBarcodes,
   };
+}
+
+// A 288 dpi stencil uses the current ink color and needs no RGB or alpha stream.
+function embedStencil(
+  doc: PDFDocument, ctx: CanvasRenderingContext2D, text: string,
+  size: number, width: number, scale: number,
+) {
+  ctx.clearRect(0, 0, width, size * 1.5);
+  ctx.fillText(text, 1, size * 1.1);
+  const pixels = width * scale;
+  const rows = size * 1.5 * scale;
+  const { data } = ctx.getImageData(0, 0, pixels, rows);
+  // PDF stencil rows are byte-aligned, most significant bit first.
+  const stride = Math.ceil(pixels / 8);
+  const mask = new Uint8Array(stride * rows);
+  for (let row = 0, alpha = 3; row < rows; row++) {
+    for (let col = 0; col < pixels; col++, alpha += 4) {
+      if (data[alpha] >= 128)
+        mask[row * stride + (col >> 3)] |= 128 >> (col & 7);
+    }
+  }
+  return doc.context.register(doc.context.flateStream(mask, {
+    Type: "XObject", Subtype: "Image", Width: pixels, Height: rows,
+    ImageMask: true, BitsPerComponent: 1, Decode: [1, 0],
+  }));
 }

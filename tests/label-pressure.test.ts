@@ -56,3 +56,48 @@ it.each([1, Number.MAX_SAFE_INTEGER])("rejects 5,000 plus %i labels before PDF a
     create.mockRestore();
   }
 });
+
+it("shares the Chinese stencil and preserves distinct 4x6 serials across 5,000 labels", async () => {
+  // Exercise the browser path without a native Canvas dependency. Put ink
+  // at opposite ends of two rows, including a partial final byte.
+  const fillText = vi.fn();
+  const context = {
+    scale: vi.fn(), clearRect: vi.fn(), fillText,
+    measureText: () => ({ width: 71 }),
+    getImageData: (_x: number, _y: number, width: number, height: number) => {
+      const data = new Uint8ClampedArray(width * height * 4);
+      data[3] = 255;
+      data[2 * width * 4 - 1] = 255;
+      return { data };
+    },
+  };
+  const createElement = vi.fn(() => ({ getContext: () => context }));
+  vi.stubGlobal("document", { createElement });
+  try {
+    const labels = items.map((item, i) => ({ ...item, productName: "商品编号" + i }));
+    const before = process.resourceUsage().maxRSS;
+    const result = await generateLabelPdf(labels, { format: "thermal-4x6", maxTotalLabels: 5000 });
+    const pdf = await PDFDocument.load(result.pdfBytes);
+    expect(pdf.getPageCount()).toBe(5000);
+    expect(createElement).toHaveBeenCalledTimes(1);
+    expect(fillText).toHaveBeenCalledTimes(1);
+    expect(fillText).toHaveBeenCalledWith("商品编号", 1, expect.any(Number));
+    for (const i of [0, 4999]) {
+      const node = pdf.getPage(i).node;
+      const commands = inflateSync((node.Contents() as PDFArray).lookup(0, PDFRawStream).contents).toString("ascii");
+      expect(commands).toContain(" Do Q");
+      expect(commands).toContain(`<${Buffer.from(String(i)).toString("hex")}> Tj`);
+    }
+    const stencils = pdf.context.enumerateIndirectObjects().filter(
+      ([, obj]) => obj instanceof PDFRawStream && obj.dict.toString().includes("/ImageMask true"),
+    );
+    expect(stencils).toHaveLength(1);
+    const mask = inflateSync((stencils[0][1] as PDFRawStream).contents);
+    expect(mask[0]).toBe(0x80);
+    expect(mask[73]).toBe(0x10); // 292 pixels per row, padded to 37 bytes
+    expect(result.pdfBytes.length).toBeLessThan(10 * 1024 ** 2);
+    expect(process.resourceUsage().maxRSS - before).toBeLessThan(384 * 1024);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 35000);
