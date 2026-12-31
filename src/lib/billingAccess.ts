@@ -1,3 +1,4 @@
+import { MAX_PDF_LABELS } from "./variance";
 import { useEffect, useSyncExternalStore } from "react";
 import type { PoItem } from "./po-parser";
 
@@ -92,7 +93,7 @@ export function selectBatch(items: PoItem[], unloading = false) {
 }
 
 export function getLabelLimit(access: Access | null) {
-  return access?.sku === "multi" ? 5000 : access ? 1000 : 100;
+  return access?.sku === "multi" ? MAX_PDF_LABELS : access ? 1000 : 100;
 }
 
 export async function verifiedLabelLimit(access: Access | null) {

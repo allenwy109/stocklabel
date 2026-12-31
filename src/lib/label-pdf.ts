@@ -1,8 +1,8 @@
-import { PDFDocument, StandardFonts, rgb, type PDFImage } from "pdf-lib";
+import { PDFDocument, PDFPage, StandardFonts, rgb, type PDFImage } from "pdf-lib";
 import { encodeCode128B, validateCode128B } from "./code128";
 import { layout, today, fit, type LabelFormatId } from "./layout";
 import type { PoItem } from "./po-parser";
-import { expandLabelsForPrint } from "./variance";
+import { expandLabelsForPrint, MAX_PDF_LABELS } from "./variance";
 export type { LabelFormatId };
 export async function generateLabelPdf(
   items: PoItem[],
@@ -24,7 +24,12 @@ export async function generateLabelPdf(
     if (i.receivedQty > 0) skippedInvalidBarcodes.push(i.barcode);
     return false;
   });
-  const batch = expandLabelsForPrint(valid, { perSkuCap, maxTotalLabels });
+  const batch = expandLabelsForPrint(valid, {
+    perSkuCap,
+    maxTotalLabels: Math.min(maxTotalLabels, MAX_PDF_LABELS),
+  });
+  if (maxTotalLabels >= MAX_PDF_LABELS && batch.totalRequested > MAX_PDF_LABELS)
+    throw new RangeError("Split the batch into PDFs of at most 5,000 labels.");
   const doc = await PDFDocument.create();
   const sans = await doc.embedFont(StandardFonts.HelveticaBold),
     mono = await doc.embedFont(StandardFonts.Courier);
@@ -32,7 +37,14 @@ export async function generateLabelPdf(
     date = today();
   const cache = new Map<string, { image: PDFImage; w: number }>();
   const sheet = format === "avery-5160";
+  let previousPage: PDFPage | undefined;
   for (const [i, item] of batch.labels.entries()) {
+    // Consecutive copies of one PO line can share the finished content stream.
+    if (!sheet && previousPage && item === batch.labels[i - 1]) {
+      const node = previousPage.node.clone();
+      doc.addPage(PDFPage.of(node, doc.context.register(node), doc));
+      continue;
+    }
     const { width, height, lines, pad, top, bottom } = layout(
       item,
       format,
@@ -43,6 +55,7 @@ export async function generateLabelPdf(
     const page = slot
       ? doc.getPage(Math.floor(i / 30))
       : doc.addPage(sheet ? [612, 792] : [width, height]);
+    previousPage = page;
     const x = sheet ? 13.5 + (slot % 3) * 198 : 0,
       y = sheet ? 756 - Math.floor(slot / 3) * 72 : height;
     const max = width - 2 * pad;

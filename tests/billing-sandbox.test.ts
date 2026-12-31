@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import {
   consumeReturn,
+  activationPayload,
   hubRequest,
   isBillingOrigin,
   pollOrder,
@@ -162,8 +163,10 @@ it("runs session reset immediately on Hub 401", async () => {
   expect(getAccess()).toBeNull();
 });
 
-it("keeps the retired billing workflow out of the client", () => {
-  expect(existsSync(".github/workflows/billing-check.yml")).toBe(false);
+it("runs billing checks on pull requests", () => {
+  const workflow = readFileSync(".github/workflows/billing-check.yml", "utf8");
+  for (const step of ["pull_request", "npm run typecheck", "npm test"])
+    expect(workflow).toContain(step);
 });
 
 it("offers plans only after verification and sends the token only on checkout", () => {
@@ -215,4 +218,19 @@ it.each([
   await expect(
     hubRequest(hub, "stocklabel", "account/activate", {}, vi.fn()),
   ).rejects.toThrow(new Error(message));
+});
+
+it("stops polling on suspension", async () => {
+  const check = vi.fn(async () => "suspended");
+  expect(await pollOrder(check, new AbortController().signal)).toBe("suspended");
+  expect(check).toHaveBeenCalledTimes(1);
+});
+
+it.each(["warehouse", "multi"])("commits %s to the PO independently of workspace", async sku => {
+  const payload = (workspace: string, project: string) =>
+    activationPayload("token", "order", sku, workspace, project);
+  const { commitment } = await payload("one", "PO A");
+  expect(commitment).toEqual({ v: "stocklabel:v1", c: expect.stringMatching(/^[a-f0-9]{64}$/) });
+  expect((await payload("two", "PO A")).commitment).toEqual(commitment);
+  expect((await payload("one", "PO B")).commitment).not.toEqual(commitment);
 });

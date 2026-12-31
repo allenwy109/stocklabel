@@ -1,5 +1,5 @@
 import { it, expect } from "vitest";
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { lstatSync, existsSync, readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { base, routes } from "../src/lib/site";
 const design = "/home/box/team-exchange/matrix10/stocklabel/design/";
@@ -19,9 +19,27 @@ it("preserves designer files", () => {
     if (existsSync(design)) expect(hash).toBe(sha(design + file));
   }
 });
-it("has no workflows or API", () => {
-  for (const path of [".github", "src/app/api"])
+it("allows reviewed CI only and no API", () => {
+  checkWorkflows();
+  for (const path of ["src/app/api"])
     expect(existsSync(path)).toBe(false);
+
+  function checkWorkflows() {
+    for (const dir of ["public", "out"])
+      expect(existsSync(dir + "/.github")).toBe(false);
+    expect(readdirSync(".github")).toEqual(["workflows"]);
+    const reviewed: Record<string, string> = {
+      "billing-check.yml": "7a8aa66e47d03432c289d1667e8c78b30dd4afc1631ef271ba6a696d73ad6479",
+    };
+    if (existsSync("src/app/HqControls.tsx"))
+      reviewed["hq-client.yml"] = "61a9d7853c59f4dbea5528dd80837d94cbf85406b962fd19cbb7bd8a8b70ca9e";
+    expect(readdirSync(".github/workflows").sort()).toEqual(Object.keys(reviewed).sort());
+    for (const [file, hash] of Object.entries(reviewed)) {
+      const path = ".github/workflows/" + file;
+      expect(lstatSync(path).isFile()).toBe(true);
+      expect(createHash("sha256").update(readFileSync(path)).digest("hex")).toBe(hash);
+    }
+  }
 });
 for (const root of ["src", "public", ...(existsSync("out") ? ["out"] : [])]) {
   it("checks copy and links in " + root, () => {

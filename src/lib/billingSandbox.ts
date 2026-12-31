@@ -8,7 +8,7 @@ export async function hubRequest(
   api: string | undefined,
   product: string,
   path: string,
-  args: Record<string, string>,
+  args: Record<string, unknown>,
   unauthorized: () => void,
 ) {
   if (!isBillingOrigin(api)) throw Error("Invalid billing origin.");
@@ -92,8 +92,18 @@ export async function pollOrder(
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
     if (signal.aborted) break;
     const result = await status();
-    if (["paid", "expired", "failed", "refunded"].includes(result))
+    if (["paid", "expired", "failed", "refunded", "suspended"].includes(result))
       return result;
   }
   return "pending";
+}
+
+export async function activationPayload(
+  token: string, id: string, sku: string, workspace: string, project: string,
+) {
+  const v = "stocklabel:v1";
+  const input = JSON.stringify([v, "commitment", project]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  const c = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+  return { token, id, sku, workspace, commitment: { v, c } };
 }

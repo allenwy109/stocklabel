@@ -7,6 +7,7 @@ import {
   type Access,
 } from "../lib/billingAccess";
 import {
+  activationPayload,
   consumeReturn,
   hubRequest,
   isBillingOrigin,
@@ -85,6 +86,10 @@ export default function BillingSandbox({
         signal,
       );
       if (signal.aborted || sessionStorage.getItem(key) !== raw) return;
+      if (status === "suspended") {
+        setNotice("Payment suspended. Contact support before retrying.");
+        return;
+      }
       if (status === "pending") {
         setNotice("Payment pending. Refresh purchases later.");
         return;
@@ -110,11 +115,11 @@ export default function BillingSandbox({
     if (
       !binding.matches() &&
       !confirm(
-        "Bind this workspace to the loaded PO? Only a random workspace ID is sent to billing.",
+        "Bind this workspace to the loaded PO? Billing receives a random workspace ID and a PO fingerprint.",
       )
     )
       return;
-    const args = { token, id: o.id, sku: o.sku, workspace };
+    const args = await activationPayload(token, o.id, o.sku, workspace, project);
     async function activate() {
       if (project !== requireProject()) throw Error("The PO changed.");
       const grant = await call("account/activate", args);
@@ -174,7 +179,7 @@ export default function BillingSandbox({
     };
   }, [token]);
   if (!host || !isBillingOrigin(api)) return null;
-  async function call(path: string, args: Record<string, string>) {
+  async function call(path: string, args: Record<string, unknown>) {
     const version = session.current;
     const value = await hubRequest(api, product, path, args, () => {
       if (version === session.current) {
@@ -217,6 +222,10 @@ export default function BillingSandbox({
         if (e.message !== "Unknown order") throw e;
         return { status: "pending" };
       });
+      if (state.status === "suspended") {
+        setNotice("Payment suspended. Contact support before retrying.");
+        return;
+      }
       if (state.status === "paid") {
         sessionStorage.removeItem(key);
         setNotice("Payment received. Verify your email to see purchases.");

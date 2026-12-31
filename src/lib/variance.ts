@@ -1,4 +1,5 @@
 import type { PoItem } from "./po-parser";
+export const MAX_PDF_LABELS = 5000;
 export const statuses = ["Matched", "Short", "Over", "Zero Received"] as const;
 const count = (n: number) =>
   Number.isFinite(n)

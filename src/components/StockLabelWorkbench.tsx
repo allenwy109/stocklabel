@@ -23,7 +23,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import { parsePoFile, SAMPLE_PO_ITEMS, type PoItem } from "@/lib/po-parser";
-import { statuses, computeBatchSummary } from "@/lib/variance";
+import { statuses, computeBatchSummary, MAX_PDF_LABELS } from "@/lib/variance";
 import { validateCode128B, encodeCode128B } from "@/lib/code128";
 import { formats, layout, fit, today, type LabelFormatId } from "@/lib/layout";
 import { download, exportVarianceCsv, cleanText } from "@/lib/csv-export";
@@ -131,6 +131,7 @@ export default function StockLabelWorkbench() {
     { perSkuCap: +cap },
   );
   const { labelsQueued: queued, cappedSkus } = valid;
+  const oversized = labelLimit === MAX_PDF_LABELS && queued > labelLimit;
   const shown = lines
     .map((l, i) => ({ ...l, i }))
     .filter((l) => filter === "All" || filter === l.status || editing === l.i);
@@ -515,16 +516,18 @@ export default function StockLabelWorkbench() {
           {valid.totalRawLabels > valid.labelsQueued && (
             <aside role="status">{`Per-SKU cap reduced queued labels from ${valid.totalRawLabels} to ${valid.labelsQueued}.`}</aside>
           )}
-          {queued > labelLimit && (
+          {oversized ? (
+            <aside role="alert">Split this batch into PDFs of at most 5,000 labels.</aside>
+          ) : queued > labelLimit && (
             <aside>
               This plan exports the first {labelLimit} of {labels(queued)} per PDF
               batch. Full variance CSV exports are unlimited.
             </aside>
           )}
           <div className="batch">
-            {labels(Math.min(labelLimit, queued))} in PDF <span>{access?.sku||"Free Starter"}</span>
+            {oversized ? "Batch too large" : labels(Math.min(labelLimit, queued)) + " in PDF"} <span>{access?.sku||"Free Starter"}</span>
           </div>
-          <button disabled={busy || !queued} className="primary" onClick={async () => {
+          <button disabled={busy || !queued || oversized} className="primary" onClick={async () => {
             setBusy(true);
             if (access && !(await access.verify())) {
               setBusy(false);
