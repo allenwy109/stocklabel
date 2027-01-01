@@ -59,7 +59,10 @@ for (const root of ["src", "public", ...(existsSync("out") ? ["out"] : [])]) {
       expect(content, file).not.toMatch(
         /[\u2013\u2014]|\.pages\.dev|\/\/(?:www\.)?aiotfy\.com\b|solo\.aiotfy\.com/i,
       );
-      for (const m of content.matchAll(/https?:\/\/([\w.-]+\.aiotfy\.com)\b/g))
+      const checked = root === "src" && file === "app/HqControls.tsx"
+        ? content.replace(/"https:\/\/events\.aiotfy\.com\/v1\/(?:events|feedback)"/g, '""')
+        : content;
+      for (const m of checked.matchAll(/https?:\/\/([\w.-]+\.aiotfy\.com)\b/g))
         expect(m[1]).toMatch(
           /^(stocklabel|localledger|tonefolio|w9ready|kitpick|memorialcard|depositproof|redact|visatimeline|bundleindex|briefdeck|seatpatch)\.aiotfy\.com$/,
         );

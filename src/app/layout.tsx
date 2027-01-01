@@ -6,6 +6,7 @@ import "./globals.css";
 import { Nav } from "@/components/Nav";
 import { routes } from "@/lib/site";
 export const metadata = { icons: { icon: "/favicon.svg" } };
+import HqControls, {RelatedTool} from "./HqControls";
 export default function RootLayout({
   children,
 }: {
@@ -16,6 +17,7 @@ export default function RootLayout({
       <body>
         <Nav />
         <main className="wrap">{children}</main>
+        <RelatedTool /><HqControls />
         <footer>
           <div className="wrap">
             <div className="flex flex-wrap items-center gap-3">

@@ -1,4 +1,5 @@
 "use client";
+import { hqEvent } from "./HqControls";
 import { useBillingPanel } from "./useBillingPanel";
 import { sandboxApi } from "../lib/billingOrigin.mjs";
 import { buyerKey, currentReceipt, pollLiveReturn } from "../lib/liveCheckout";
@@ -210,6 +211,7 @@ export default function BillingSandbox({
     }
   }
   async function checkout(pilot: string) {
+    if (!sandbox) hqEvent("checkout_click");
     const key = sandbox ? "billing:test:" + product + ":" + pilot : await buyerKey(product, pilot, email);
     let info = JSON.parse(sessionStorage.getItem(key) || "null");
     if (!info) {
@@ -249,6 +251,7 @@ export default function BillingSandbox({
       throw Error("Invalid checkout.");
     if (sandbox) sessionStorage.setItem(pendingKey, pilot);
     else sessionStorage.setItem(currentReceipt(product), key);
+    if (!sandbox) hqEvent("checkout_open");
     location.assign(url.href);
   }
   async function refresh(key: string) {

@@ -1,5 +1,6 @@
 "use client";
 import { sandboxApi } from "../lib/billingOrigin.mjs";
+import {hqEvent} from "../app/HqControls";
 import { Fragment, useState, useEffect, useRef } from "react";
 import {useAccess} from "../app/BillingAccount";
 import {
@@ -153,7 +154,7 @@ export default function StockLabelWorkbench() {
     try {
       if (!/\.(csv|xlsx?)$/i.test(file.name))
         throw Error("Choose a CSV, XLSX or XLS file.");
-      replace(await parsePoFile(file), file.name);
+      replace(await parsePoFile(file), file.name); hqEvent('import'); hqEvent('result');
     } catch (e) {
       setError(
         cleanText(e instanceof Error ? e.message : "Unable to read this file."),
@@ -172,7 +173,7 @@ export default function StockLabelWorkbench() {
         perSkuCap: +cap,
         showLotAndDate: details,maxTotalLabels:labelLimit,
       });
-      download("stocklabel-labels-" + format + ".pdf", result.pdfBytes);
+      download("stocklabel-labels-" + format + ".pdf", result.pdfBytes); hqEvent('export');
     } catch {
       setError(
         "Could not create the PDF. Check your barcode values and try again.",
@@ -219,7 +220,7 @@ export default function StockLabelWorkbench() {
           <button
             className="primary"
             disabled={busy}
-            onClick={() => replace(SAMPLE_PO_ITEMS, "Sample PO")}
+            onClick={()=>{replace(SAMPLE_PO_ITEMS,"Sample PO");hqEvent('sample');hqEvent('result')}}
           >
             <FileSpreadsheet />
             Load Warehouse Sample PO
@@ -267,6 +268,12 @@ export default function StockLabelWorkbench() {
         </div>
       </button>
       {error && <aside role="alert">{error}</aside>}
+      <details>
+        <summary>Receiving and print preflight: {queued} eligible labels</summary>
+        <p>Net received minus ordered: {summary.netVariance}. Zero receipts print nothing. Short and over lines use the actual quantity received.</p>
+        {[100,1000,5000].map(limit=><p key={limit}>Capacity {limit}: {Math.min(queued,limit)} labels on {Math.ceil(Math.min(queued,limit)/(format==="avery-5160"?30:1))} sheets, {Math.max(0,queued-limit)} beyond this batch.</p>)}
+        {invalid.map((line,i)=><p key={i}>{cleanText(line.sku)}: {validateCode128B(line.barcode)}</p>)}
+      </details>
       <div className="metrics">
         {["Total Lines", ...statuses, "Labels Queued"].map((title, i) => {
           const Icon = Icons[i];
@@ -545,12 +552,7 @@ export default function StockLabelWorkbench() {
           </button>
           <button
             disabled={!items.length}
-            onClick={() =>
-              download(
-                "stocklabel-variance-report.csv",
-                exportVarianceCsv(items, +cap),
-              )
-            }
+            onClick={()=>{download("stocklabel-variance-report.csv",exportVarianceCsv(items,+cap));hqEvent('export')}}
           >
             <FileDown />
             Export Variance Report CSV
